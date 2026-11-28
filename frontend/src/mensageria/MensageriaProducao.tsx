@@ -120,11 +120,10 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   if (aba === 'Automações') return <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
     tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
     comercial={catalogo.envio_comercial_ativo} />
-  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} editarModelo={(codigoModelo, proposta) => {
+  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} editarModelo={codigoModelo => {
     const escolhido = catalogo.eventos.find(e => e.codigo === codigoModelo)
     if (!escolhido) return
     abrir(escolhido, catalogo)
-    setTexto(proposta)
     setAba('Modelos e tags')
   }} />
 
