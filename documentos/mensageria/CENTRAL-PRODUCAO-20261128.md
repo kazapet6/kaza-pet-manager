@@ -2,23 +2,25 @@
 
 ## Base e operação observadas
 
-A resposta HTTPS de `app.kazapetcare.com.br` coincidiu byte a byte com o HTML do contêiner administrado pelo Coolify. A imagem servida tinha o rótulo OCI `78a80a8c1e3880d646e68a8ae65abb5c1fe4b3cc`. Essa revisão estava disponível no bundle local e na VPS.
+A resposta HTTPS de `app.kazapetcare.com.br` coincidiu byte a byte com o HTML do contêiner administrado pelo Coolify antes da atualização. A imagem anterior tinha o rótulo OCI `78a80a8c1e3880d646e68a8ae65abb5c1fe4b3cc`. Essa revisão permanece disponível para rollback.
 
 O cron `kazapet-whatsapp-comercial` estava ativo a cada 10 segundos. O Supabase confirmou uma unidade comercial ativa e zero configurações de cobrança ativas. O worker v1, o webhook v33 e os demais componentes da operação não foram reimplantados.
 
 ## Editor
 
-A candidata `1d367404b5616bb22750103c94da4d7edbf45d19` foi construída na Hostinger com `Dockerfile.production` e passou no healthcheck em contêiner sem rede. A build contém o acesso administrativo por unidade, as cinco abas, o catálogo e a prévia, o salvamento no Supabase e a consulta de mensagens e tentativas. O código respeita os recursos informados pela RPC para oferecer histórico de versões e publicação interna.
+A candidata `1d367404b5616bb22750103c94da4d7edbf45d19` foi construída na Hostinger com `Dockerfile.production` e publicada no recurso comercial do Coolify. O HTTPS e o healthcheck públicos retornaram 200. O asset `/assets/index-Ch1Fn45M.js` contém referência à RPC do editor e ao Supabase de produção. Na sessão administrativa, foram verificadas as cinco abas, a leitura do histórico e a Agenda em cards.
 
-A publicação interna tem tabela privada, registro por versão e checagem de texto e tags. Ela não escreve em regras de envio nem substitui um modelo da Meta. A revisão automática bloqueou a aplicação de `mensageria_historico_publicacao_interna` em produção por exigir autorização específica.
+A publicação interna tem tabela privada, registro por versão e checagem de texto e tags. Ela não escreve em regras de envio nem substitui um modelo da Meta. Após autorização específica, a migration `mensageria_historico_publicacao_interna` foi aplicada e registrada pelo Supabase como `20261128181824`. A tabela ficou com RLS, duas chaves estrangeiras validadas e acesso direto revogado. A contagem e a assinatura dos rascunhos antes e depois coincidiram. A publicação e a restauração foram testadas com dados sintéticos na base isolada.
 
-O túnel administrativo do Coolify em `127.0.0.1:8000` recusou conexão. O console oficial da VPS funcionou para a montagem e a verificação da candidata. A troca de imagem no recurso comercial continua pendente. Guardar o tag anterior `kaza-comercial:78a80a8-preview` para rollback e preservar o domínio e as portas do recurso ao editar apenas sua referência de imagem. Usar `kaza-comercial:1d36740-central` para a etapa de editor e validar as permissões com o administrador existente antes de comunicar a disponibilidade da Central.
+O túnel foi restabelecido e o Compose validado no Coolify. A atualização trocou a referência da imagem para `kaza-comercial:1d36740-central`. Domínio, porta e política de usar o artefato local foram preservados. Para reverter o frontend, restaurar somente `kaza-comercial:78a80a8-preview` no mesmo Compose e reiniciar o recurso. Em caso de reversão editorial, preservar as tabelas e os rascunhos. O cron executou 18 vezes com sucesso e nenhuma falha nos três minutos observados após a publicação.
 
 ## Base das próximas automações
 
-Há uma fila privada sem regras ativas nem dispatcher. O produtor separado de comprovante preserva o código legado `NOVO_AGENDAMENTO`, usado pelo convite em execução. Foram acrescentados produtores de remarcação, cancelamento e consumo real de crédito. Os snapshots usam o estado persistido, só contam créditos do item correspondente e distinguem início e fim de coleta do horário operacional do atendimento. A automação de resumo ainda precisa de associação aos serviços de banho e das tags comerciais restantes.
+Há uma fila privada em desenvolvimento sem regras ativas nem dispatcher. O comprovante e a confirmação são eventos independentes. A confirmação tem modos imediata, véspera, mesmo dia e antecedência com janela de envio. Remarcações invalidam a confirmação anterior e cancelamentos invalidam a vigente. A regra se abstém de enfileirar confirmação na unidade enquanto a configuração comercial atual está ativa. O comprovante preserva o código legado `NOVO_AGENDAMENTO`, usado pelo convite em execução.
 
-Ainda faltam o consumidor generalizado, configuração por evento, agenda de lembretes e confirmações separadas, gestão de consentimento na interface, consulta à Meta, eventos de pacote/contrato restantes, eventos de atendimento e financeiro e seus testes integrados. Não há envio novo habilitado. O portal futuro segue fora de execução.
+O produtor de resumo usa a visão comercial de créditos, exige o serviço de banho configurado por ID, conta consumo efetivo e ignora serviços diferentes. Os snapshots separam início e fim de coleta TaxiDog do horário operacional do atendimento. Foram acrescentados produtores de remarcação e cancelamento e valores de catálogo para as novas tags. A migration de automações permanece no repositório e fora de produção.
+
+Ainda faltam consumidor generalizado, painel de configuração por evento, gestão de consentimento na interface, sincronização da aprovação de templates na Meta, lembretes e demais eventos comerciais. Antes de qualquer entrega, o consumidor deve revalidar o consentimento, a versão da regra, a situação da ocorrência e a coexistência com a configuração comercial atual. O portal de autoagendamento, o prazo comercial por data e a assinatura ilimitada ainda precisam de fontes autoritativas. Nenhum template existente foi substituído.
 
 ## Verificações
 
@@ -31,8 +33,8 @@ Ainda faltam o consumidor generalizado, configuração por evento, agenda de lem
 | Fila isolada | PASS para regras desligadas, corte temporal, duplicidade, consumo de crédito, horários TaxiDog, comprovante, remarcação e cancelamento |
 | Worker recuperado | PASS em simulação de ticket, revogação, ausência de cobrança, agradecimento e resultado incerto |
 | Regressões | PASS em Agenda, Financeiro, Pacotes, Contratos, Créditos, Mensageria, motor e CORS |
-| Publicação no Coolify e aceite administrativo via navegador | BLOCKED pelo túnel. A imagem anterior continua servindo o domínio oficial |
-| Migration editorial em produção | BLOCKED pela revisão automática. Necessita autorização específica |
+| Publicação no Coolify e acesso administrativo via navegador | PASS. Histórico em leitura e visualização em cards |
+| Migration editorial em produção | PASS. Versão `20261128181824`, permissões, RLS e integridade confirmadas |
 | Automação nova e aprovação Meta | BLOCKED. Sem dispatcher ou nova aprovação verificada nesta execução |
 
 As 17 definições de migrations e as capturas das Edges estão em [histórico recuperado](../../supabase/recovered/production/README.md). Identificadores Meta inseridos em quatro definições históricas ficaram omitidos. Nenhuma migration histórica foi reaplicada.
