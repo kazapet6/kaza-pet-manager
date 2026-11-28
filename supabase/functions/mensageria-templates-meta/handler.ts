@@ -1,3 +1,4 @@
+import { administrarModeloMeta } from './modelosEditoriais.ts'
 import { montarSubmissaoModelo } from '../_shared/whatsapp-eventos/modelosParaRevisao.ts'
 
 const projeto = 'https://fdnjhnzigveoypdkdwkq.supabase.co'
@@ -45,6 +46,25 @@ export function criarConsultaTemplates(env: Env, requisitar = fetch) {
         return resposta({ erro: 'SEM_PERMISSAO' }, 403)
       }
       const url = new URL(graph + '/' + waba + '/message_templates')
+      const ativacaoHabilitada = env.get('WHATSAPP_OUTBOX_EVENTOS_ATIVO') === 'true' &&
+        env.get('WHATSAPP_OUTBOX_EVENTOS_LIBERAR_ADMIN') === 'true'
+      if (escopo.acao === 'status_ativacao') return resposta({ habilitada: ativacaoHabilitada })
+      if (escopo.acao === 'ativar' && !ativacaoHabilitada) return resposta({ erro: 'ATIVACAO_BLOQUEADA' }, 403)
+      if (['submeter_versao', 'sincronizar', 'vincular', 'ativar'].includes(escopo.acao)) {
+        const service = env.get('SUPABASE_SERVICE_ROLE_KEY')
+        if (!service) return resposta({ erro: 'INDISPONIVEL' }, 503)
+        const resultado = await administrarModeloMeta(escopo, async (nome, dados, privilegiado) => {
+          const r = await requisitar(projeto + '/rest/v1/rpc/' + nome, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+            headers: { apikey: privilegiado ? service : anon,
+              Authorization: privilegiado ? 'Bearer ' + service : jwt, 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados),
+          })
+          if (!r.ok) throw new Error('RPC_INDISPONIVEL')
+          return r.json()
+        }, url, token, requisitar)
+        return resposta(resultado.data, resultado.status)
+      }
       if (escopo.acao === 'submeter') {
         if (escopo.revisado !== true || typeof escopo.nome !== 'string') {
           return resposta({ erro: 'REVISAO_OBRIGATORIA' }, 400)

@@ -124,3 +124,69 @@ assert.equal(repeticao.existente, true)
 assert.equal(repeticao.template.status, 'APPROVED')
 assert.equal(postagens, 1)
 console.log('PASS: revisão obrigatória, quatro modelos permitidos, POST de criação e consulta de repetição')
+
+const versaoEditorial = '10000000-0000-0000-0000-000000000101'
+const idSubmissao = '10000000-0000-0000-0000-000000000201'
+const nomeEditorial = 'kaza_editor_' + versaoEditorial.replaceAll('-', '')
+let reservado = false
+let metaResult = null
+let postsEditoriais = 0
+let ativacoes = 0
+let comercialLiberado = false
+const editorial = criarConsultaTemplates({
+  get: n => ['WHATSAPP_OUTBOX_EVENTOS_ATIVO','WHATSAPP_OUTBOX_EVENTOS_LIBERAR_ADMIN'].includes(n) ? String(comercialLiberado) : values[n],
+}, async (url, opcoes) => {
+  const destino = new URL(url)
+  if (destino.hostname.includes('supabase')) {
+    const rpc = destino.pathname.split('/').at(-1)
+    const p = JSON.parse(opcoes.body)
+    if (rpc === 'mensageria_editor_unidades_producao') return Response.json([{ empresa_id: empresa, unidade_id: unidade }])
+    if (rpc === 'mensageria_modelos_meta_leitura') {
+      assert.equal(opcoes.headers.Authorization, 'Bearer token.fixture')
+      return Response.json({ id: versaoEditorial, texto: 'Olá, {{NOME_TUTOR}}.', exemplos: { NOME_TUTOR: 'Alex' } })
+    }
+    if (rpc === 'mensageria_modelos_meta_gravar') {
+      assert.equal(opcoes.headers.Authorization, 'Bearer fixture')
+      if (p.p_acao === 'reservar') {
+        const anterior = reservado
+        reservado = true
+        return Response.json({ id: idSubmissao, nome: nomeEditorial, reservada: !anterior })
+      }
+      if (p.p_acao === 'consultar') return Response.json({ id: idSubmissao, nome: nomeEditorial })
+      return Response.json({ id: idSubmissao, estado: p.p_estado, meta_id: p.p_meta_id })
+    }
+    if (rpc === 'mensageria_ativar_modelo_verificado') {
+      ativacoes++
+      assert.equal(p.p_rascunho, versaoEditorial)
+      return Response.json(true)
+    }
+    assert.equal(rpc, 'mensageria_admin_automacoes')
+    assert.equal(p.p_dados.meta_nome, nomeEditorial)
+    assert.equal(p.p_dados.versao, 1)
+    return Response.json({ ativo: false })
+  }
+  assert.ok(destino.pathname.endsWith('/message_templates'))
+  if (opcoes.method !== 'POST') return Response.json({ data: metaResult ? [metaResult] : [] })
+  postsEditoriais++
+  const corpo = JSON.parse(opcoes.body)
+  assert.equal(corpo.name, nomeEditorial)
+  assert.deepEqual(corpo.components[0].example.body_text, [['Alex']])
+  throw new DOMException('Transporte simulado', 'TimeoutError')
+})
+const emitir = (acao, campos = {}) => editorial(reqSubmeter({ acao, evento: 'COMPROVANTE_AGENDAMENTO', versao: 1, ...campos }))
+assert.equal((await emitir('ativar')).status, 403)
+assert.equal((await emitir('submeter_versao')).status, 502)
+assert.equal((await emitir('submeter_versao')).status, 409)
+assert.equal(postsEditoriais, 1)
+metaResult = { ...meta, id: '999999', name: nomeEditorial, status: 'PENDING' }
+assert.equal((await (await emitir('sincronizar', { submissao: idSubmissao })).json()).submissao.estado, 'PENDING')
+assert.equal((await emitir('vincular', { metaId: '999999', configuracao: {} })).status, 409)
+metaResult.status = 'APPROVED'
+assert.equal((await emitir('vincular', { metaId: '999999', configuracao: {} })).status, 200)
+comercialLiberado = true
+metaResult.components = [{ type: 'BODY', text: 'Versão modificada, {{1}}.' }]
+assert.equal((await emitir('ativar', { metaId: '999999' })).status, 409)
+metaResult.components = meta.components
+assert.equal((await emitir('ativar', { metaId: '999999' })).status, 200)
+assert.equal(ativacoes, 1)
+console.log('PASS: edição publicada, incerteza sem novo POST, histórico, aprovação exata e trava de ativação')

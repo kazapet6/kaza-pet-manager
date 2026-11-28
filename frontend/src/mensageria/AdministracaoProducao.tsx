@@ -1,3 +1,4 @@
+import { ModelosMetaPublicados } from './ModelosMetaPublicados'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { prepararCorpoMeta } from '../../../supabase/functions/_shared/whatsapp-eventos/templates'
@@ -34,9 +35,15 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
   const [erro, setErro] = useState('')
   const [status, setStatus] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [ativacao, setAtivacao] = useState<boolean | null>(null)
   const [revisao, atualizar] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
+    void supabase.functions.invoke('mensageria-templates-meta', { body: {
+      empresa: escopo.p_empresa, unidade: escopo.p_unidade, acao: 'status_ativacao',
+    }}).then(({ data, error }) => {
+      if (!abort.signal.aborted && !error && typeof data?.habilitada === 'boolean') setAtivacao(data.habilitada)
+    })
     void supabase.rpc('mensageria_admin_automacoes', { ...escopo, p_acao: 'consultar' }).abortSignal(abort.signal)
       .then(({ data, error }) => {
         if (abort.signal.aborted) return
@@ -61,12 +68,17 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
     setErro('')
     setStatus('')
     try {
-      const { error } = await supabase.rpc('mensageria_admin_automacoes', {
+      const { error } = (acao === 'vincular' || acao === 'ativar')
+        ? await supabase.functions.invoke('mensageria-templates-meta', {
+          body: { empresa: escopo.p_empresa, unidade: escopo.p_unidade, acao,
+            evento: selecionado, ...dados },
+        })
+        : await supabase.rpc('mensageria_admin_automacoes', {
         ...escopo, p_acao: acao, p_dados: { ...dados, evento: selecionado },
       })
       if (error) setErro('A configuração não foi aceita. Revise os campos e a publicação interna.')
       else {
-        setStatus(acao === 'desativar' ? 'Automação desativada.' : 'Configuração salva com o envio desativado.')
+        setStatus(acao === 'ativar' ? 'Automação ativada.' : acao === 'vincular' ? 'Template aprovado vinculado. O envio continua desativado.' : acao === 'desativar' ? 'Automação desativada.' : 'Configuração salva com o envio desativado.')
         atualizar(n => n + 1)
       }
     } finally { setOcupado(false) }
@@ -88,7 +100,10 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
         e.preventDefault()
         const valores = new FormData(e.currentTarget)
         const dados = Object.fromEntries([...valores].map(([k, v]) => [k, v || null]))
-        void executar('salvar', { ...dados, versao })
+        const botao = (e.nativeEvent as SubmitEvent).submitter
+        if (botao instanceof HTMLButtonElement && botao.value === 'vincular') {
+          void executar('vincular', { configuracao: dados, metaId: dados.meta_template_id, metaNome: dados.meta_nome, versao })
+        } else void executar('salvar', { ...dados, versao })
       }}>
         <p>{regra?.ativo ? 'Ativa' : 'Desativada'}</p>
         {modelo && <details><summary>Conteúdo preparado para submissão na Meta</summary>
@@ -117,9 +132,18 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             </select>
           </label>}
           <button type="submit" className="msg-primary">Salvar configuração</button>
+          {ativacao !== null && selecionado !== 'CONFIRMACAO_AGENDAMENTO' &&
+            <button type="submit" value="vincular" className="msg-quiet" formNoValidate>Verificar aprovação e vincular</button>}
         </fieldset>
+        {modelo && versao && selecionado !== 'CONFIRMACAO_AGENDAMENTO' &&
+          <ModelosMetaPublicados key={selecionado + ':' + versao} escopo={escopo} evento={selecionado} versao={versao} />}
         {regra?.ativo && <button type="button" className="msg-quiet" disabled={ocupado} onClick={() => void executar('desativar', {})}>Desativar</button>}
-        {!config.envio_habilitado && <p>Ativação disponível após a validação do envio desta automação.</p>}
+        {ativacao && regra?.meta_template_id && !regra.ativo && modelo && versao &&
+          selecionado !== 'CONFIRMACAO_AGENDAMENTO' && <button type="button" className="msg-primary"
+          disabled={ocupado} onClick={() => void executar('ativar', {
+            metaId: regra.meta_template_id, metaNome: regra.meta_nome, versao,
+          })}>Ativar automação</button>}
+        {!ativacao && <p>Ativação disponível após a validação do envio desta automação.</p>}
       </form>}
     </>}
   </section>
