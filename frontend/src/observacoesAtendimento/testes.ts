@@ -40,7 +40,7 @@ await teste('frontend carrega sob demanda', () => assert.match(modal, /operacao:
 await teste('frontend recarrega depois de salvar', () => assert.ok((modal.match(/operacao: 'carregar'/g) ?? []).length >= 2))
 await teste('frontend possui contador', () => assert.match(modal, /observacao\.length/))
 await teste('frontend confirma descarte internamente', () => assert.match(modal, /confirmarDescarte/))
-await teste('agenda exibe botao dedicado', () => assert.match(agenda, />Observacoes</))
+await teste('agenda exibe botao dedicado', () => assert.match(agenda, />Observações</))
 await teste('agenda nao lista ocorrencias no card', () => assert.doesNotMatch(agenda, /TIPOS_OCORRENCIA/))
 await teste('handler exige JWT internal', async () => { const dependencias = { validarToken: async () => ({ app_metadata:{ role:'cliente' } }), executar: async () => { throw new Error() } }; const semJwt = await criarHandlerObservacoes(dependencias, new Set())(new Request('http://local', { method:'POST' })); const externo = await criarHandlerObservacoes(dependencias, new Set())(new Request('http://local', { method:'POST', headers:{ authorization:'Bearer x' } })); assert.equal(semJwt.status, 401); assert.equal(externo.status, 403) })
 
