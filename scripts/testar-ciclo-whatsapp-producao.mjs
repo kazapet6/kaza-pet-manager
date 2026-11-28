@@ -30,7 +30,7 @@ if (nativo) {
   pg = new modulo.PGlite()
 }
 const mig = (arquivo) => readFile(new URL('../supabase/migrations/' + arquivo, import.meta.url), 'utf8')
-const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12,'0')
+const id = (n) => 'a0000000-0000-4000-8000-' + String(n).padStart(12,'0')
 const row = async (sql, params = []) => (await pg.query(sql, params)).rows[0]
 try {
   await pg.exec(`
@@ -76,7 +76,7 @@ try {
     create table mensageria_eventos_catalogo(codigo text primary key,label text,contexto text,status text,conectavel bool,descricao text);
     alter table atendimentos add column valor_final numeric;
     alter table mensageria_mensagens add column cancelamento_motivo text;
-    alter table mensageria_modelos alter column id set default gen_random_uuid(), add column codigo text unique,
+    alter table mensageria_modelos alter column id set default gen_random_uuid(), add column codigo text unique check (codigo ~ '^[A-Z][A-Z0-9_]*$'),
       add column nome text, add column contexto text, alter column ativo set default true;
     alter table mensageria_modelo_versoes alter column id set default gen_random_uuid(), add column numero bigint, add column criado_por uuid;
     alter table mensageria_regras alter column id set default gen_random_uuid(), add column nome text,
@@ -116,7 +116,7 @@ try {
     insert into pets values ('pet','cli','Pet');
     insert into grupos_agendamento values ('${id(1)}','cli',now()+interval '1 day');
     insert into atendimentos values ('${id(2)}','${id(1)}','pet',now()+interval '1 day','agendado');
-    insert into mensageria_interna.empresas values ('00000000-0000-4000-8000-000000000003','Empresa sintética');
+    insert into mensageria_interna.empresas values ('${id(3)}','Empresa sintética');
     insert into mensageria_interna.clientes_unidades values ('cli','${id(3)}','${id(4)}');
     insert into mensageria_interna.acessos_unidades values ('${id(5)}','${id(3)}','${id(4)}');
     insert into mensageria_destinatarios values ('${id(6)}','cli','+5511987654321',true,true);
@@ -125,7 +125,7 @@ try {
     insert into mensageria_mensagens(id,evento_id,destinatario_id,chave_comunicacao,status)
       values ('${id(8)}','${id(7)}','${id(6)}','teste','pendente');
     insert into mensageria_modelos values ('${id(9)}',true);
-    insert into mensageria_modelo_versoes values ('${id(10)}','${id(9)}','publicada','Obrigado por confirmar!');
+    insert into mensageria_modelo_versoes values ('${id(10)}','${id(9)}','publicada','Obrigado, {{NOME_TUTOR}}. {{NOME_PET}} — {{NOME_EMPRESA}}!');
     insert into mensageria_regras values ('${id(11)}','AGENDAMENTO_CONFIRMADO_WHATSAPP',true,'${id(10)}');
     set role service_role;
   `)
@@ -173,6 +173,7 @@ try {
   assert.equal((await row("select count(*)::int n from mensageria_mensagens where whatsapp_envio->>'kind'='agradecimento'")).n,1)
   const {r: agradecimento} = await reservar()
   assert.equal(agradecimento.envio.contexto,'wamid.clique22')
+  assert.equal(agradecimento.envio.texto,'Obrigado, Tutor. Pet — Empresa sintética!')
   assert.equal((await finalizar(agradecimento.reserva,'incerta',null)).r,true)
   assert.equal((await reservar()).r,null)
   const estado = { id: 'wamid.agradecimento', status: 'delivered',

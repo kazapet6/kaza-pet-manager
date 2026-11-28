@@ -112,7 +112,7 @@ $$;
 create function public.mensageria_enfileirar_agradecimento_producao(p_origem uuid,p_clique text,p_em timestamptz)
 returns void language sql security invoker set search_path = '' as $$
   with contexto as (
-    select m.destinatario_id,m.whatsapp_envio,e.*,r.id regra_agradecimento,v.id versao_agradecimento,v.texto,i.ocorrido_at
+    select m.destinatario_id,m.whatsapp_envio,e.*,r.id regra_agradecimento,v.id versao_agradecimento,render.texto,i.ocorrido_at
     from public.mensageria_mensagens m
     join public.mensageria_eventos e on e.id=m.evento_id
     join public.mensageria_whatsapp_convites_producao cv on cv.mensagem_id=m.id and cv.confirmado_em is not null
@@ -121,7 +121,18 @@ returns void language sql security invoker set search_path = '' as $$
     join public.mensageria_regras r on r.evento_codigo='AGENDAMENTO_CONFIRMADO_WHATSAPP' and r.ativo
     join public.mensageria_modelo_versoes v on v.id=r.modelo_versao_id and v.estado='publicada'
     join public.mensageria_modelos mo on mo.id=v.modelo_id and mo.ativo
-    where m.id=p_origem and length(btrim(v.texto)) between 1 and 4096 and strpos(v.texto,'{{')=0
+    join public.clientes cli on cli.id=e.cliente_id
+    join public.pets pet on pet.id=e.pet_id and pet.cliente_id=cli.id
+    join mensageria_interna.empresas empresa on empresa.id=e.empresa_id
+    cross join lateral (
+      select replace(replace(replace(replace(replace(
+        regexp_replace(v.texto, '\{\{([A-Z][A-Z_0-9]*)\}\}', '{\1}', 'g'),
+        '{NOME_TUTOR}',cli.nome),'{NOME_PET}',pet.nome),'{NOME_EMPRESA}',empresa.nome),
+        '{DATA_AGENDAMENTO}',to_char(cv.chegada_snapshot at time zone 'America/Sao_Paulo','DD/MM/YYYY')),
+        '{HORARIO_AGENDAMENTO}',to_char(cv.chegada_snapshot at time zone 'America/Sao_Paulo','HH24:MI')) texto
+    ) render
+    where m.id=p_origem and length(btrim(render.texto)) between 1 and 4096
+      and render.texto !~ '\{[A-Z][A-Z_0-9]*\}'
     order by r.id limit 1
   ), evento as (
     insert into public.mensageria_eventos

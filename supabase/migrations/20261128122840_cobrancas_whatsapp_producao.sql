@@ -315,7 +315,7 @@ begin
     if cfg.template is null or exists(select 1 from unnest(array['NOME_TUTOR','NOME_PET','NOME_EMPRESA','VALOR_EM_ABERTO']) tag where strpos(cfg.rascunho,'{{'||tag||'}}')=0) then
       raise exception using errcode='22023',message='TEMPLATE_OU_VALOR_AUSENTE';
     end if;
-    codigo_modelo := 'COBRANCA_'||replace(p_empresa::text||'_'||p_unidade::text,'-','');
+    codigo_modelo := 'COBRANCA_'||upper(replace(p_empresa::text||'_'||p_unidade::text,'-',''));
     insert into public.mensageria_modelos(codigo,nome,contexto) values(codigo_modelo,'Cobrança WhatsApp','atendimento')
       on conflict do nothing;
     select id into strict modelo from public.mensageria_modelos where mensageria_modelos.codigo=codigo_modelo for update;
