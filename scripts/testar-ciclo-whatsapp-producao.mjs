@@ -37,6 +37,8 @@ try {
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema mensageria_interna;
     create table mensageria_interna.empresas(id uuid primary key,nome text);
+    create table mensageria_interna.unidades(empresa_id uuid,unidade_id uuid,confirmacao_ativa boolean);
+    create table mensageria_empresa(id boolean primary key,gerar_confirmacao_agendamento boolean);
     create table mensageria_variaveis_catalogo(codigo text primary key,label text,contextos text[],
       tipo text,exemplo text,obrigatoria boolean,tratamento_ausencia text,descricao_fonte text);
     create table mensageria_interna.clientes_unidades(cliente_id text, empresa_id uuid, unidade_id uuid);

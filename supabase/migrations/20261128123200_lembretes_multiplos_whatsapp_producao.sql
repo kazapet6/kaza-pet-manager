@@ -16,13 +16,50 @@ $$;
 revoke all on function public.mensageria_configurar_ocorrencias_producao(uuid,uuid,text[]) from public,anon,authenticated;
 grant execute on function public.mensageria_configurar_ocorrencias_producao(uuid,uuid,text[]) to authenticated;
 
+-- A materialização comercial usa a confirmação transacional diretamente.
+-- Reutilize o produtor autoritativo fora da venda e sem alterar seus triggers.
+create function mensageria_interna.enfileirar_pacotes_whatsapp_producao(
+  p_empresa uuid,p_unidade uuid,p_destino text
+) returns void language plpgsql security definer set search_path='' set statement_timeout='8s' as $$
+declare item record;
+begin
+  if p_destino is null or p_destino !~ '^55[1-9][0-9]{9,10}$' then return; end if;
+  if not exists(select 1 from public.mensageria_empresa where id and gerar_confirmacao_agendamento)
+    or not exists(select 1 from mensageria_interna.unidades
+      where empresa_id=p_empresa and unidade_id=p_unidade and confirmacao_ativa) then return; end if;
+  for item in
+    select a.id
+    from public.mensageria_destinatarios d
+    join mensageria_interna.clientes_unidades u on u.cliente_id=d.cliente_id
+    join public.grupos_agendamento g on g.cliente_id=d.cliente_id
+    join public.atendimentos a on a.grupo_agendamento_id=g.id
+    where u.empresa_id=p_empresa and u.unidade_id=p_unidade and d.ativo and d.consentimento
+      and d.telefone='+'||p_destino and a.status='agendado' and a.tipo_planejamento='regular'
+      and a.inicio_planejado>clock_timestamp() and g.origem='interno' and g.chave_idempotencia is not null
+      and not exists(select 1 from public.mensageria_preferencias pr
+        where pr.destinatario_id=d.id and pr.evento_codigo='NOVO_AGENDAMENTO' and not pr.permitido)
+      and exists(select 1 from public.contrato_ciclo_ocorrencias o where o.atendimento_id=a.id and o.estado='materializada')
+      and not exists(select 1 from public.mensageria_eventos e
+        where e.evento_codigo='NOVO_AGENDAMENTO' and e.chave_ocorrencia='atendimento:'||a.id)
+    order by a.inicio_planejado,a.id limit 20
+  loop
+    perform mensageria_interna.enfileirar_confirmacao_agendamento(item.id,p_empresa,p_unidade);
+  end loop;
+end;
+$$;
+revoke all on function mensageria_interna.enfileirar_pacotes_whatsapp_producao(uuid,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function mensageria_interna.enfileirar_pacotes_whatsapp_producao(uuid,uuid,text) to service_role;
+
 create function public.mensageria_programar_lembretes_producao(
   p_empresa uuid,p_unidade uuid,p_waba text,p_phone text,p_destino text
 ) returns integer language plpgsql security invoker set search_path = '' set statement_timeout='8s' as $$
 declare cfg public.mensageria_whatsapp_horarios_producao%rowtype; total integer;
 begin
   select * into cfg from public.mensageria_whatsapp_horarios_producao where empresa_id=p_empresa and unidade_id=p_unidade;
-  if not found or cardinality(cfg.modos)=0 then
+  if cfg.ativo is distinct from false then
+    perform mensageria_interna.enfileirar_pacotes_whatsapp_producao(p_empresa,p_unidade,p_destino);
+  end if;
+  if cfg.empresa_id is null or cardinality(cfg.modos)=0 then
     return case when public.mensageria_preparar_convite_producao(p_empresa,p_unidade,p_waba,p_phone,p_destino) then 1 else 0 end;
   end if;
 

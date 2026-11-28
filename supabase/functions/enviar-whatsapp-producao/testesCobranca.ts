@@ -15,6 +15,7 @@ const vars: Record<string, string> = {
 const eventos: string[] = []
 let quitada = true
 let aprovado = true
+let quitarDepoisDaLeitura = false
 const simulado: typeof fetch = async (input, init) => {
   const url = String(input)
   if (url.includes('phone_numbers?')) return Response.json({ data: [{ id: '67890' }] })
@@ -30,8 +31,10 @@ const simulado: typeof fetch = async (input, init) => {
   }
   if (url.endsWith('/mensageria_revalidar_cobranca_producao')) {
     eventos.push('saldo')
-    return Response.json(quitada ? null : { template: 'kaza_aviso', modelo: 'Saldo {{VALOR_EM_ABERTO}} para {{NOME_TUTOR}}.',
+    const leitura = Response.json(quitada ? null : { template: 'kaza_aviso', modelo: 'Saldo {{VALOR_EM_ABERTO}} para {{NOME_TUTOR}}.',
       variaveis: { VALOR_EM_ABERTO: 'R$ 60,00', NOME_TUTOR: 'Tutor' } })
+    if (quitarDepoisDaLeitura) { quitada = true; eventos.push('pagamento') }
+    return leitura
   }
   if (url.endsWith('/mensageria_cancelar_cobranca_producao')) eventos.push('cancelar')
   if (url.endsWith('/messages')) {
@@ -53,5 +56,9 @@ assert.equal((await (await executar()).json()).estado, 'recusada')
 assert.deepEqual(eventos.splice(0), [])
 aprovado = true
 assert.equal((await (await executar()).json()).estado, 'aceita')
-assert.deepEqual(eventos, ['saldo','post'])
+assert.deepEqual(eventos.splice(0), ['saldo','post'])
+quitarDepoisDaLeitura = true
+assert.equal((await (await executar()).json()).estado, 'aceita')
+assert.deepEqual(eventos, ['saldo','pagamento','post'])
+console.log('CORRIDA REPRODUZIDA — pagamento após a leitura pode preceder o POST simulado')
 console.log('COBRANÇA EDGE PASS — template Meta, saldo e supressão; rede simulada')
