@@ -1,0 +1,113 @@
+-- Referência histórica sanitizada. Os identificadores Meta são configurados privadamente.
+-- Este arquivo não é uma migration executável.
+
+alter table mensageria_interna.whatsapp_piloto_agendador add column ultimo_request bigint, add column request_em timestamptz;
+create table mensageria_interna.whatsapp_piloto_tickets (
+ id uuid primary key default gen_random_uuid(),
+ criado_em timestamptz not null default clock_timestamp(),
+ expira_em timestamptz not null,
+ consumido_em timestamptz,
+ consumir boolean not null,
+ enviar boolean not null,
+ check(consumir or enviar)
+);
+alter table mensageria_interna.whatsapp_piloto_tickets enable row level security;
+revoke all on mensageria_interna.whatsapp_piloto_tickets from public,anon,authenticated,service_role;
+grant select,update on mensageria_interna.whatsapp_piloto_tickets to service_role;
+grant select on mensageria_interna.whatsapp_piloto_agendador to service_role;
+create function mensageria_interna.whatsapp_piloto_escopo_ok()
+returns boolean language sql stable security invoker set search_path='' as $scope$
+select exists(
+ select 1 from mensageria_interna.whatsapp_piloto_agendador cfg
+ join mensageria_interna.clientes_unidades cu on cu.cliente_id=cfg.cliente_id and cu.empresa_id=cfg.empresa_id and cu.unidade_id=cfg.unidade_id
+ join public.mensageria_destinatarios d on d.cliente_id=cfg.cliente_id and d.ativo and d.consentimento
+ where cfg.id and cfg.ativo and cfg.expira_em>clock_timestamp()
+ and d.telefone ~ '^[+]55[1-9][0-9]9[0-9]{8}$'
+ and encode(sha256(convert_to(d.telefone,'UTF8')),'hex')=cfg.destino_hash
+ and (select count(*) from public.mensageria_destinatarios where ativo and consentimento)=1
+ and (select count(*) from mensageria_interna.clientes_unidades)=1
+ and not exists(
+   select 1 from public.mensageria_mensagens m join public.mensageria_eventos e on e.id=m.evento_id
+   where m.status in ('pendente','processando') and
+   (e.cliente_id is distinct from cfg.cliente_id or e.empresa_id is distinct from cfg.empresa_id
+    or e.unidade_id is distinct from cfg.unidade_id
+    or (m.whatsapp_envio is null and e.evento_codigo<>'NOVO_AGENDAMENTO')
+    or (m.whatsapp_envio is not null and (m.whatsapp_envio->>'to' is distinct from substring(d.telefone from 2)
+      or coalesce(m.whatsapp_envio->>'kind','') not in ('confirmacao','agradecimento'))))
+ )
+)
+$scope$;
+revoke all on function mensageria_interna.whatsapp_piloto_escopo_ok() from public,anon,authenticated,service_role;
+grant execute on function mensageria_interna.whatsapp_piloto_escopo_ok() to service_role;
+
+create function public.mensageria_reivindicar_tick_piloto(p_ticket uuid)
+returns jsonb language plpgsql security invoker set search_path='' set lock_timeout='2s'
+as $claim$
+declare r mensageria_interna.whatsapp_piloto_tickets%rowtype;
+begin
+  if not mensageria_interna.whatsapp_piloto_escopo_ok() then return null; end if;
+  update mensageria_interna.whatsapp_piloto_tickets
+  set consumido_em=clock_timestamp()
+  where id=p_ticket and consumido_em is null and expira_em>clock_timestamp()
+  returning * into r;
+  if not found then return null; end if;
+  return jsonb_build_object('consumir',r.consumir,'enviar',r.enviar);
+end
+$claim$;
+revoke all on function public.mensageria_reivindicar_tick_piloto(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.mensageria_reivindicar_tick_piloto(uuid) to service_role;
+
+create or replace function mensageria_interna.whatsapp_piloto_tick()
+returns void language plpgsql security invoker set search_path='' set lock_timeout='2s' set statement_timeout='8s'
+as $tick$
+declare cfg mensageria_interna.whatsapp_piloto_agendador%rowtype;
+  jwt text; ticket uuid; consumir boolean; enviar boolean;
+  agora timestamptz := clock_timestamp();
+  waba constant text := '[CONFIGURACAO_PRIVADA]';
+  phone constant text := '[CONFIGURACAO_PRIVADA]';
+begin
+  select * into cfg from mensageria_interna.whatsapp_piloto_agendador where id for update skip locked;
+  if not found or not cfg.ativo then return; end if;
+  if cfg.expira_em is null or cfg.expira_em<=agora then
+    update mensageria_interna.whatsapp_piloto_agendador set ativo=false where id;
+    update public.mensageria_empresa set gerar_confirmacao_agendamento=false where id;
+    update mensageria_interna.unidades set confirmacao_ativa=false where empresa_id=cfg.empresa_id and unidade_id=cfg.unidade_id;
+    update public.mensageria_regras set ativo=false where evento_codigo='NOVO_AGENDAMENTO' and nome='padrao_sistema';
+    update public.mensageria_modelos set ativo=false where codigo='NOVO_AGENDAMENTO';
+    return;
+  end if;
+  if not mensageria_interna.whatsapp_piloto_escopo_ok() then raise exception 'ESCOPO_PILOTO_DIVERGENTE'; end if;
+  update mensageria_interna.whatsapp_piloto_agendador set ultimo_tick=agora,ticks=ticks+1 where id;
+  if cfg.ultimo_request is not null and cfg.request_em>agora-interval '120 seconds'
+      and not exists(select 1 from net._http_response where id=cfg.ultimo_request) then return; end if;
+  select exists(
+    select 1 from public.mensageria_webhook_itens_meta i join public.mensageria_webhooks_meta w on w.id=i.webhook_id
+    where i.processamento_status in ('pendente','erro') and not i.falha_definitiva
+      and (i.proxima_tentativa_at is null or i.proxima_tentativa_at<=agora)
+      and w.assinatura_validada_at is not null
+      and w.payload @> jsonb_build_object('entry',jsonb_build_array(jsonb_build_object('id',waba,'changes',jsonb_build_array(jsonb_build_object('value',jsonb_build_object('metadata',jsonb_build_object('phone_number_id',phone)))))))
+      and (i.tipo='status' or i.tipo_mensagem='text' or (i.tipo_mensagem in ('button','interactive')
+      and exists(select 1 from public.mensageria_tentativas t join public.mensageria_mensagens m on m.id=t.mensagem_id join public.mensageria_eventos e on e.id=m.evento_id
+      where e.cliente_id=cfg.cliente_id and t.codigo_externo is not null and w.payload::text like '%'||t.codigo_externo||'%')))
+  ) into consumir;
+  select exists(
+    select 1 from public.mensageria_mensagens m join public.mensageria_eventos e on e.id=m.evento_id
+    where e.cliente_id=cfg.cliente_id and e.empresa_id=cfg.empresa_id and e.unidade_id=cfg.unidade_id and m.status='pendente'
+      and ((m.whatsapp_envio is null and e.evento_codigo='NOVO_AGENDAMENTO' and exists(select 1 from public.atendimentos a where a.id=e.atendimento_id and a.status='agendado' and a.inicio_planejado>agora))
+       or (m.whatsapp_envio->>'kind' in ('confirmacao','agradecimento') and m.whatsapp_disponivel_em<=agora))
+  ) into enviar;
+  if not consumir and not enviar then return; end if;
+  select decrypted_secret into strict jwt from vault.decrypted_secrets where name='kaza_wa_cron_anon';
+  if length(jwt)<40 then raise exception 'CHAVE_PUBLICA_INVALIDA'; end if;
+  insert into mensageria_interna.whatsapp_piloto_tickets(expira_em,consumir,enviar)
+    values(least(agora+interval '90 seconds',cfg.expira_em),consumir,enviar) returning id into ticket;
+  -- A fila do pg_net pode ser lida por papeis SQL. Nao enviar nenhuma credencial privilegiada.
+  -- JWT anon e chave publica. Ticket autoriza somente um ciclo fixo e expira em 90 segundos.
+  cfg.ultimo_request:=net.http_post(url=>'https://fdnjhnzigveoypdkdwkq.supabase.co/functions/v1/agendador-whatsapp-piloto',
+    body=>jsonb_build_object('ticket',ticket),
+    headers=>jsonb_build_object('Authorization','Bearer '||jwt,'apikey',jwt,'Content-Type','application/json'),
+    timeout_milliseconds=>90000);
+  update mensageria_interna.whatsapp_piloto_agendador set ultimo_request=cfg.ultimo_request,request_em=agora where id;
+end
+$tick$;
+revoke all on function mensageria_interna.whatsapp_piloto_tick() from public,anon,authenticated,service_role;

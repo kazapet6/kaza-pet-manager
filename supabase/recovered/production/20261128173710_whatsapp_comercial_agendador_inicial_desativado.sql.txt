@@ -1,0 +1,110 @@
+-- Referência histórica sanitizada. Os identificadores Meta são configurados privadamente.
+-- Este arquivo não é uma migration executável.
+
+create function mensageria_interna.whatsapp_comercial_preparar(p_empresa uuid,p_unidade uuid,p_waba text,p_phone text)
+returns integer language plpgsql security invoker set search_path='' set lock_timeout='2s' set statement_timeout='8s'
+as $prepare$
+declare cfg mensageria_interna.whatsapp_comercial_config%rowtype; r record; n integer:=0;
+begin
+ select * into cfg from mensageria_interna.whatsapp_comercial_config where empresa_id=p_empresa and unidade_id=p_unidade and ativo;
+ if not found then return 0; end if;
+ if exists(select 1 from public.mensageria_whatsapp_horarios_producao h where (h.empresa_id,h.unidade_id)=(p_empresa,p_unidade)) then
+   return 0; -- O produtor inicial atende apenas confirmacao na criacao; nao antecipa uma configuracao de lembretes.
+ end if;
+ for r in select a.id
+   from public.atendimentos a
+   join public.grupos_agendamento g on g.id=a.grupo_agendamento_id
+   join public.mensageria_destinatarios d on d.cliente_id=g.cliente_id
+   where a.created_at>=cfg.inicio_operacao and a.status='agendado' and a.tipo_planejamento='regular'
+     and a.inicio_planejado>clock_timestamp() and g.horario_chegada_comprometido>clock_timestamp()
+     and g.origem='interno' and g.chave_idempotencia is not null
+     and mensageria_interna.whatsapp_destinatario_comercial_ok(p_empresa,p_unidade,d.id,a.created_at)
+     and not exists(select 1 from public.mensageria_preferencias p where p.destinatario_id=d.id and p.evento_codigo='NOVO_AGENDAMENTO' and not p.permitido)
+     and not exists(select 1 from public.mensageria_eventos e where e.evento_codigo='NOVO_AGENDAMENTO' and e.chave_ocorrencia='atendimento:'||a.id)
+   order by a.created_at,a.id limit 15
+ loop
+   perform mensageria_interna.enfileirar_confirmacao_agendamento(r.id,p_empresa,p_unidade);
+ end loop;
+ for r in
+   select d.telefone,min(m.created_at) prioridade
+   from public.mensageria_mensagens m
+   join public.mensageria_eventos e on e.id=m.evento_id
+   join public.atendimentos a on a.id=e.atendimento_id
+   join public.mensageria_destinatarios d on d.id=m.destinatario_id and d.cliente_id=e.cliente_id
+   where (e.empresa_id,e.unidade_id)=(p_empresa,p_unidade) and e.evento_codigo='NOVO_AGENDAMENTO'
+     and m.status='pendente' and m.whatsapp_envio is null
+     and a.created_at>=cfg.inicio_operacao and a.status='agendado' and a.inicio_planejado>clock_timestamp()
+     and mensageria_interna.whatsapp_destinatario_comercial_ok(p_empresa,p_unidade,d.id,m.created_at)
+     and not exists(select 1 from public.mensageria_preferencias p where p.destinatario_id=d.id and p.evento_codigo=e.evento_codigo and not p.permitido)
+   group by d.telefone order by prioridade,d.telefone limit 5
+ loop
+   if public.mensageria_preparar_convite_producao(p_empresa,p_unidade,p_waba,p_phone,substring(r.telefone from 2)) then n:=n+1; end if;
+ end loop;
+ return n;
+end
+$prepare$;
+revoke all on function mensageria_interna.whatsapp_comercial_preparar(uuid,uuid,text,text) from public,anon,authenticated,service_role;
+
+create table mensageria_interna.whatsapp_comercial_tickets (
+ id uuid primary key default gen_random_uuid(),
+ empresa_id uuid not null, unidade_id uuid not null,
+ criado_em timestamptz not null default clock_timestamp(),
+ expira_em timestamptz not null, consumido_em timestamptz,
+ foreign key(empresa_id,unidade_id) references mensageria_interna.whatsapp_comercial_config(empresa_id,unidade_id)
+);
+alter table mensageria_interna.whatsapp_comercial_tickets enable row level security;
+revoke all on mensageria_interna.whatsapp_comercial_tickets from public,anon,authenticated,service_role;
+grant select,update on mensageria_interna.whatsapp_comercial_tickets to service_role;
+alter table mensageria_interna.whatsapp_comercial_config add column ultimo_request bigint,add column request_em timestamptz,add column ultimo_tick timestamptz,add column ticks bigint not null default 0;
+
+create function public.mensageria_comercial_reivindicar(p_ticket uuid,p_empresa uuid,p_unidade uuid)
+returns boolean language plpgsql security invoker set search_path='' set lock_timeout='2s'
+as $claim$
+begin
+ if not exists(select 1 from mensageria_interna.whatsapp_comercial_config c where (c.empresa_id,c.unidade_id)=(p_empresa,p_unidade) and c.ativo and c.inicio_operacao is not null) then return false; end if;
+ update mensageria_interna.whatsapp_comercial_tickets set consumido_em=clock_timestamp()
+ where id=p_ticket and (empresa_id,unidade_id)=(p_empresa,p_unidade) and consumido_em is null and expira_em>clock_timestamp();
+ return found;
+end
+$claim$;
+revoke all on function public.mensageria_comercial_reivindicar(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.mensageria_comercial_reivindicar(uuid,uuid,uuid) to service_role;
+
+create function mensageria_interna.whatsapp_comercial_tick()
+returns void language plpgsql security invoker set search_path='' set lock_timeout='2s' set statement_timeout='12s'
+as $tick$
+declare cfg mensageria_interna.whatsapp_comercial_config%rowtype; ticket uuid; jwt text; req bigint;
+ agora timestamptz:=clock_timestamp();
+ waba constant text:='[CONFIGURACAO_PRIVADA]'; phone constant text:='[CONFIGURACAO_PRIVADA]';
+begin
+ select * into cfg from mensageria_interna.whatsapp_comercial_config where ativo for update skip locked;
+ if not found then return; end if;
+ if (select count(*) from mensageria_interna.whatsapp_comercial_config where ativo)<>1 then raise exception 'ESCOPO_DIVERGENTE'; end if;
+ update mensageria_interna.whatsapp_comercial_config set ultimo_tick=agora,ticks=ticks+1 where (empresa_id,unidade_id)=(cfg.empresa_id,cfg.unidade_id);
+ if cfg.ultimo_request is not null and cfg.request_em>agora-interval '120 seconds' and not exists(select 1 from net._http_response where id=cfg.ultimo_request) then return; end if;
+ perform mensageria_interna.whatsapp_comercial_preparar(cfg.empresa_id,cfg.unidade_id,waba,phone);
+ if not exists(select 1 from public.mensageria_mensagens m join public.mensageria_eventos e on e.id=m.evento_id
+   where (e.empresa_id,e.unidade_id)=(cfg.empresa_id,cfg.unidade_id) and m.whatsapp_envio->>'kind' in ('confirmacao','agradecimento')
+    and ((m.status='pendente' and m.whatsapp_disponivel_em<=agora and mensageria_interna.whatsapp_destinatario_comercial_ok(cfg.empresa_id,cfg.unidade_id,m.destinatario_id,m.created_at)) or (m.status='processando' and m.updated_at<agora-interval '2 minutes')))
+ and not exists(select 1 from public.mensageria_webhook_itens_meta i join public.mensageria_webhooks_meta w on w.id=i.webhook_id
+   where i.processamento_status in ('pendente','erro') and not i.falha_definitiva and (i.proxima_tentativa_at is null or i.proxima_tentativa_at<=agora)
+   and w.assinatura_validada_at is not null and i.ocorrido_at>=cfg.inicio_operacao
+   and w.payload @> jsonb_build_object('entry',jsonb_build_array(jsonb_build_object('id',waba,'changes',jsonb_build_array(jsonb_build_object('value',jsonb_build_object('metadata',jsonb_build_object('phone_number_id',phone)))))))
+   and (i.tipo='status' or i.tipo_mensagem='text' or (i.tipo_mensagem in ('button','interactive') and exists(
+     select 1 from public.mensageria_tentativas t join public.mensageria_mensagens m on m.id=t.mensagem_id join public.mensageria_eventos e on e.id=m.evento_id
+     where (e.empresa_id,e.unidade_id)=(cfg.empresa_id,cfg.unidade_id) and m.created_at>=cfg.inicio_operacao and t.codigo_externo is not null and w.payload::text like '%'||t.codigo_externo||'%'))))
+ then return; end if;
+ select decrypted_secret into strict jwt from vault.decrypted_secrets where name='kaza_wa_cron_anon';
+ insert into mensageria_interna.whatsapp_comercial_tickets(empresa_id,unidade_id,expira_em) values(cfg.empresa_id,cfg.unidade_id,agora+interval '90 seconds') returning id into ticket;
+ req:=net.http_post(url=>'https://fdnjhnzigveoypdkdwkq.supabase.co/functions/v1/whatsapp-comercial-worker',body=>jsonb_build_object('ticket',ticket),
+ headers=>jsonb_build_object('Authorization','Bearer '||jwt,'apikey',jwt,'Content-Type','application/json'),timeout_milliseconds=>90000);
+ update mensageria_interna.whatsapp_comercial_config set ultimo_request=req,request_em=agora where (empresa_id,unidade_id)=(cfg.empresa_id,cfg.unidade_id);
+end
+$tick$;
+revoke all on function mensageria_interna.whatsapp_comercial_tick() from public,anon,authenticated,service_role;
+
+do $job$ declare j bigint; begin
+ if exists(select 1 from cron.job where jobname='kazapet-whatsapp-comercial') then raise exception 'JOB_EXISTENTE'; end if;
+ j:=cron.schedule('kazapet-whatsapp-comercial','10 seconds','select mensageria_interna.whatsapp_comercial_tick();');
+ perform cron.alter_job(j,active=>false);
+end $job$;

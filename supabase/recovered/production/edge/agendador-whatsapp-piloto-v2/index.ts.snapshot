@@ -1,0 +1,56 @@
+// Sinal de Cron sem credenciais privilegiadas. A autorizacao e um ticket de uso unico,
+// limitado ao piloto e validado atomicamente no banco. Os segredos dos workers nao saem das Edges.
+const projeto = 'https://fdnjhnzigveoypdkdwkq.supabase.co'
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+function resp(status:number, codigo:string) { return Response.json({codigo}, {status}) }
+function janelaAtiva() {
+  const fim=Date.parse(Deno.env.get('WHATSAPP_ENVIO_PRODUCAO_EXPIRA_EM') ?? '')
+  return Deno.env.get('SUPABASE_URL')===projeto &&
+    Deno.env.get('WHATSAPP_CONSUMIDOR_PRODUCAO_MANUAL')==='false' &&
+    Deno.env.get('WHATSAPP_CONSUMIDOR_PRODUCAO_AUTOMATICO')==='true' &&
+    Deno.env.get('WHATSAPP_ENVIO_PRODUCAO_PILOTO')==='true' &&
+    Deno.env.get('WHATSAPP_COBRANCA_PRODUCAO_PILOTO')==='false' &&
+    fim>Date.now() && fim<=Date.now()+60*60*1000
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method!=='POST') return resp(405,'METODO')
+  if(!janelaAtiva()) return resp(503,'PILOTO_DESLIGADO')
+  try {
+    const len=Number(req.headers.get('content-length')??'0')
+    if(len>256) return resp(400,'ENTRADA')
+    const texto=await req.text()
+    if(texto.length>256) return resp(400,'ENTRADA')
+    const entrada=JSON.parse(texto)
+    if(!entrada || Object.keys(entrada).length!==1 || typeof entrada.ticket!=='string' || !uuid.test(entrada.ticket)) return resp(400,'ENTRADA')
+    const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')??''
+    const anon=Deno.env.get('SUPABASE_ANON_KEY')??''
+    const sc=Deno.env.get('WHATSAPP_CONSUMIDOR_PRODUCAO_SEGREDO')??''
+    const se=Deno.env.get('WHATSAPP_ENVIO_PRODUCAO_SEGREDO')??''
+    if(!service || !anon || !/^[a-f0-9]{64}$/.test(sc) || !/^[a-f0-9]{64}$/.test(se) || sc===se) return resp(503,'CONFIGURACAO')
+    const claim=await fetch(projeto+'/rest/v1/rpc/mensageria_reivindicar_tick_piloto',{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+      headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},
+      body:JSON.stringify({p_ticket:entrada.ticket})
+    })
+    if(!claim.ok) return resp(502,'TICKET_INDISPONIVEL')
+    const trabalho=await claim.json()
+    if(!trabalho || typeof trabalho.consumir!=='boolean' || typeof trabalho.enviar!=='boolean' || (!trabalho.consumir && !trabalho.enviar)) return resp(403,'TICKET_INVALIDO')
+    const chamar=async (rota:string,segredo:string,ms:number)=>{
+      if(!janelaAtiva()) return 503
+      try {
+        const r=await fetch(projeto+'/functions/v1/'+rota,{
+          method:'POST',redirect:'error',signal:AbortSignal.timeout(ms),
+          headers:{apikey:anon,Authorization:'Bearer '+anon,'Content-Type':'application/json','x-whatsapp-worker-secret':segredo},
+          body:'{}'
+        })
+        await r.body?.cancel()
+        return r.status
+      } catch { return 502 }
+    }
+    let consumo:number|null=null, envio:number|null=null
+    if(trabalho.consumir) consumo=await chamar('consumidor-whatsapp-producao?acao=lote',sc,30000)
+    if(trabalho.enviar && (consumo===null || consumo===200)) envio=await chamar('enviar-whatsapp-producao',se,50000)
+    const ok=(consumo===null||consumo===200)&&(envio===null||envio===200)
+    return Response.json({codigo:ok?'CICLO_EXECUTADO':'CICLO_INCOMPLETO',consumo,envio},{status:ok?200:502})
+  } catch { return resp(502,'CICLO_INDISPONIVEL') }
+})

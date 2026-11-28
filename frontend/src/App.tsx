@@ -134,7 +134,6 @@ function App() {
   const adminWhatsAppHml = usuarioAtual?.app_metadata?.whatsapp_admin === true
   const mostrarMensageriaProducao = import.meta.env.VITE_MENSAGERIA_PRODUCAO_LEITURA === 'true' &&
     import.meta.env.VITE_SUPABASE_URL === 'https://fdnjhnzigveoypdkdwkq.supabase.co' &&
-    Boolean(import.meta.env.VITE_MENSAGERIA_PRODUCAO_EMPRESA && import.meta.env.VITE_MENSAGERIA_PRODUCAO_UNIDADE) &&
     adminWhatsAppHml && usuarioAtual?.app_metadata?.role === 'internal'
   const mostrarMensageria = mostrarMensageriaProducao || import.meta.env.VITE_MENSAGERIA_STUDIO_ENABLED === 'true' &&
     (!WHATSAPP_HML_HABILITADO || adminWhatsAppHml)

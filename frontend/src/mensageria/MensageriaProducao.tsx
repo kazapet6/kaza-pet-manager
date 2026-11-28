@@ -1,191 +1,293 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { extrairTags } from './motor'
 import './MensageriaCentral.css'
 
-type Tentativa = { numero: number; status: string; detalhe: string | null; codigo_externo: string | null }
+type Unidade = { empresa_id: string; unidade_id: string; nome: string }
+type Evento = { codigo: string; label: string; contexto: string; descricao: string | null }
+type Tag = { codigo: string; label: string; contextos: string[]; exemplo: string | null }
+type Rascunho = { evento_codigo: string; nome: string; texto: string; versao: number; criado_em: string }
+type Modelo = { evento_codigo: string; modelo_nome: string; texto: string; estado: string }
+type Catalogo = {
+  eventos: Evento[]; tags: Tag[]; rascunhos: Rascunho[]; modelos_sistema: Modelo[];
+  envio_comercial_ativo: boolean; publicacao_habilitada: boolean; historico_rascunhos_habilitado?: boolean;
+  publicacoes_internas?: Record<string, number>
+}
+type Tentativa = { numero: number; status: string; detalhe: string | null }
 type Registro = {
-  id: string
-  atendimento_id: string | null
-  evento_codigo: string
-  status: string
-  status_meta: string | null
-  criada_em: string
-  cancelamento_motivo: string | null
-  tentativas: Tentativa[]
-}
-type Cobranca = {
-  ativo: boolean; revisao: number; atraso_dias: number; intervalo_dias: number
-  inicio: string; fim: string; template: string | null; rascunho: string; versao_id: string | null
-}
-const modos = ['confirmacao', 'vespera', 'mesmo_dia', 'antecedencia'] as const
-type Modo = typeof modos[number]
-type Lembretes = {
-  ativo: boolean; modo: Modo; modos: Modo[]; antecedencia_minutos: number
-  hora_local: string; inicio_permitido: string; fim_permitido: string
-}
-const modeloInicial: Cobranca = {
-  ativo: false, revisao: 0, atraso_dias: 1, intervalo_dias: 7, inicio: '09:00', fim: '18:00',
-  template: null, rascunho: '', versao_id: null,
-}
-const lembreteInicial: Lembretes = {
-  ativo: false, modo: 'antecedencia', modos: [], antecedencia_minutos: 120,
-  hora_local: '09:00', inicio_permitido: '08:00', fim_permitido: '20:00',
-}
-const tags = ['NOME_TUTOR', 'NOME_PET', 'NOME_EMPRESA', 'VALOR_EM_ABERTO', 'DATA_REFERENCIA']
-const rotulos: Record<Modo, string> = {
-  confirmacao: 'Solicitação de confirmação', vespera: 'Véspera', mesmo_dia: 'Mesmo dia', antecedencia: 'Antecedência personalizada',
-}
-const escopo = {
-  p_empresa: import.meta.env.VITE_MENSAGERIA_PRODUCAO_EMPRESA,
-  p_unidade: import.meta.env.VITE_MENSAGERIA_PRODUCAO_UNIDADE,
+  id: string; atendimento_id: string | null; evento_codigo: string; status: string;
+  status_meta: string | null; criada_em: string; tentativas: Tentativa[]
 }
 
-export default function MensageriaProducao() {
-  const [auditoria, setAuditoria] = useState<{ id: number; acao: string; ocorrido_em: string; operador_id: string }[]>([])
-  const [itens, setItens] = useState<Registro[]>([])
-  const [cobranca, setCobranca] = useState(modeloInicial)
-  const [lembretes, setLembretes] = useState(lembreteInicial)
-  const [previa, setPrevia] = useState<Record<string, string>>({})
-  const [filtro, setFiltro] = useState('todos')
-  const [aba, setAba] = useState<'historico' | 'cobrancas' | 'lembretes'>('historico')
-  const [carregando, setCarregando] = useState(true)
-  const [salvando, setSalvando] = useState(false)
-  const [erro, setErro] = useState('')
-  const [resposta, setResposta] = useState('')
-  const [revisao, setRevisao] = useState(0)
+const abas = ['Modelos e tags', 'Automações', 'Confirmações', 'Histórico', 'Integrações'] as const
+type Aba = typeof abas[number]
+const estados: Record<string, string> = {
+  pendente: 'Pendente', processando: 'Em processamento', enviada: 'Enviada', sent: 'Enviada',
+  delivered: 'Entregue', read: 'Lida', failed: 'Falha', falhou: 'Falha',
+  resultado_incerto: 'Resultado incerto', cancelada: 'Cancelada',
+}
+const dataHora = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+})
 
+function Mensagens({ escopo, confirmacoes }: {
+  escopo: { p_empresa: string; p_unidade: string }; confirmacoes: boolean;
+}) {
+  const [registros, setRegistros] = useState<Registro[] | null>(null)
+  const [erro, setErro] = useState(false)
+  const [filtro, setFiltro] = useState('')
   useEffect(() => {
-    const controller = new AbortController()
-    void supabase.rpc('mensageria_central_producao', {
-      ...escopo, p_acao: 'consultar',
-    }).abortSignal(controller.signal).then(({ data, error }) => {
-      if (controller.signal.aborted) return
-      if (error || !data) setErro('Não foi possível consultar a Central desta unidade.')
-      else {
-        setItens(data.historico)
-        setAuditoria(data.auditoria)
-        setCobranca(data.config?.empresa_id ? data.config as Cobranca : modeloInicial)
-        setLembretes(data.lembretes ?? lembreteInicial)
-      }
-      setCarregando(false)
-    })
-    return () => controller.abort()
-  }, [revisao])
+    const abort = new AbortController()
+    void supabase.rpc('mensageria_central_producao', { ...escopo, p_acao: 'consultar' })
+      .abortSignal(abort.signal).then(({ data, error }) => {
+        if (abort.signal.aborted) return
+        if (error || !Array.isArray(data?.historico)) setErro(true)
+        else setRegistros(data.historico)
+      })
+    return () => abort.abort()
+  }, [escopo.p_empresa, escopo.p_unidade])
+  const visiveis = registros?.filter(item =>
+    (!confirmacoes || ['NOVO_AGENDAMENTO', 'CONFIRMACAO_AGENDAMENTO', 'AGENDAMENTO_CONFIRMADO_WHATSAPP'].includes(item.evento_codigo)) &&
+    (!filtro || (item.status_meta ?? item.status) === filtro))
+  return <section className="msg-editor">
+    <h2>{confirmacoes ? 'Solicitações e respostas' : 'Mensagens e tentativas'}</h2>
+    {erro ? <p role="alert">Não foi possível consultar os registros desta unidade.</p> :
+      !visiveis ? <p role="status">Consultando mensagens…</p> : <>
+        <label className="msg-label">Filtrar por estado
+          <select className="msg-input" value={filtro} onChange={e => setFiltro(e.target.value)}>
+            <option value="">Todos</option>
+            {[...new Set(registros?.map(r => r.status_meta ?? r.status))].map(item =>
+              <option key={item} value={item}>{estados[item] ?? item}</option>)}
+          </select>
+        </label>
+        {!visiveis.length && <p>Nenhum registro encontrado.</p>}
+        {visiveis.map(item => <details key={item.id}>
+          <summary>{item.evento_codigo} · {estados[item.status_meta ?? item.status] ?? item.status} · {dataHora.format(new Date(item.criada_em))}</summary>
+          {item.atendimento_id && <p>Atendimento {item.atendimento_id}</p>}
+          <ul>{item.tentativas.map(t => <li key={t.numero}>Tentativa {t.numero} · {estados[t.status] ?? t.status}{t.detalhe && ' · ' + t.detalhe}</li>)}</ul>
+        </details>)}
+      </>}
+  </section>
+}
 
-  function atualizar() {
-    setErro('')
-    setCarregando(true)
-    setRevisao(r => r + 1)
+function CentralUnidade({ unidade, aba }: { unidade: Unidade; aba: Aba }) {
+  const escopo = { p_empresa: unidade.empresa_id, p_unidade: unidade.unidade_id }
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
+  const [codigo, setCodigo] = useState('')
+  const [nome, setNome] = useState('')
+  const [texto, setTexto] = useState('')
+  const [versao, setVersao] = useState(0)
+  const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [reler, setReler] = useState(0)
+  const [versoes, setVersoes] = useState<Rascunho[]>([])
+  const campo = useRef<HTMLTextAreaElement>(null)
+  const executar = (acao: string, dados: Record<string, unknown> = {}) =>
+    supabase.rpc('mensageria_editor_producao', { ...escopo, p_acao: acao, p_dados: dados })
+
+  function abrir(evento: Evento, dados: Catalogo) {
+    const rascunho = dados.rascunhos.find(r => r.evento_codigo === evento.codigo)
+    const modelo = dados.modelos_sistema.find(m => m.evento_codigo === evento.codigo)
+    setCodigo(evento.codigo)
+    setNome(rascunho?.nome ?? modelo?.modelo_nome ?? evento.label)
+    setTexto(rascunho?.texto ?? modelo?.texto ?? '')
+    setVersao(rascunho?.versao ?? 0)
+    setVersoes([])
+    setAviso('')
   }
 
-  async function executar(acao: string, dados: object) {
-    if (salvando || carregando) return
-    setSalvando(true)
-    setErro('')
-    setResposta('')
-    try {
-      const { data, error } = await supabase.rpc('mensageria_central_producao', {
-        ...escopo, p_acao: acao, p_dados: dados,
-      })
-      if (error) {
-        setErro(error.code === '40001' ? 'A configuração mudou. Atualize a Central.' : 'A operação foi recusada.')
+  useEffect(() => {
+    const abort = new AbortController()
+    void executar('consultar').abortSignal(abort.signal).then(({ data, error }) => {
+      if (abort.signal.aborted) return
+      if (error || !Array.isArray(data?.eventos) || !Array.isArray(data.tags) ||
+          !Array.isArray(data.rascunhos) || !Array.isArray(data.modelos_sistema)) {
+        setErro('Não foi possível carregar a Central desta unidade.')
         return
       }
-      setResposta(data?.estado ?? 'Operação concluída.')
-      atualizar()
+      setErro('')
+      setCatalogo(data)
+      const evento = data.eventos.find((item: Evento) => item.codigo === codigo) ?? data.eventos[0]
+      if (evento) abrir(evento, data)
+    })
+    return () => abort.abort()
+  }, [unidade.empresa_id, unidade.unidade_id, reler])
+
+  if (!catalogo) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando catálogo da unidade…'}</p>
+  if (aba === 'Confirmações' || aba === 'Histórico') return <Mensagens escopo={escopo} confirmacoes={aba === 'Confirmações'} />
+  if (aba === 'Automações') return <section className="msg-editor">
+    <h2>Operação comercial</h2>
+    <p>{catalogo.envio_comercial_ativo ? 'Envio comercial ativo nesta unidade.' : 'Envio comercial inativo nesta unidade.'}</p>
+    <p>Horários, gatilhos e ativação por evento aguardam integração com o worker. Cobranças desativadas.</p>
+  </section>
+  if (aba === 'Integrações') return <section className="msg-editor">
+    <h2>WhatsApp Business</h2>
+    <p>O acompanhamento da aprovação de templates na Meta ainda não está conectado à Central.</p>
+    <p>A aprovação na Meta, a publicação interna e a ativação de uma automação são etapas independentes.</p>
+  </section>
+
+  const evento = catalogo.eventos.find(e => e.codigo === codigo)
+  const tags = catalogo.tags.filter(tag => evento && tag.contextos.includes(evento.contexto))
+  const tagsInvalidas = extrairTags(texto).filter(tag => !tags.some(t => t.codigo === tag))
+  const previa = texto.replace(/{{\s*([^{}]*?)\s*}}/g, (_, tag: string) =>
+    tags.find(t => t.codigo === tag.trim())?.exemplo ?? '[' + tag.trim() + ']')
+
+  async function salvar() {
+    if (!nome.trim() || salvando) return
+    setSalvando(true)
+    setErro('')
+    setAviso('')
+    try {
+      const { data, error } = await executar('salvar_rascunho', {
+        evento_codigo: codigo, nome: nome.trim(), texto, versao_esperada: versao,
+      })
+      if (error || !data) {
+        setErro(error?.code === '40001' ? 'Outra edição foi salva. Copie suas alterações antes de recarregar a versão atual.' : 'Não foi possível salvar o rascunho.')
+        return
+      }
+      setVersao(data.versao)
+      setCatalogo(atual => atual && { ...atual, rascunhos: [...atual.rascunhos.filter(r => r.evento_codigo !== codigo), data] })
+      setVersoes([])
+      setAviso('Rascunho salvo na versão ' + data.versao + '.')
     } finally {
       setSalvando(false)
     }
   }
 
-  const visiveis = itens.filter(item => filtro === 'todos' || filtro === item.status ||
-    filtro === item.status_meta || (filtro === 'cobrancas' && item.evento_codigo === 'CLIENTE_ENTROU_INADIMPLENCIA'))
-  const bloqueado = carregando || salvando
-  const textoPrevisto = cobranca.rascunho.replace(/\{\{([A-Z_]+)\}\}/g, (tag, chave: string) => previa[chave] || tag)
-  const editar = <K extends keyof Cobranca>(campo: K, valor: Cobranca[K]) =>
-    setCobranca(atual => ({ ...atual, [campo]: valor }))
+  async function consultarVersoes() {
+    const selecionado = codigo
+    setSalvando(true)
+    setErro('')
+    try {
+      const { data, error } = await executar('historico_rascunhos', { evento_codigo: selecionado })
+      if (error || !Array.isArray(data)) setErro('Não foi possível consultar as versões anteriores.')
+      else setVersoes(data)
+    } finally {
+      setSalvando(false)
+    }
+  }
 
-  return (
-    <section className="msg-central" aria-labelledby="msg-producao-titulo">
-      <header className="msg-head"><h1 id="msg-producao-titulo">Mensageria</h1>
-        <button type="button" disabled={bloqueado} onClick={atualizar}>Atualizar</button>
-      </header>
-      <nav className="msg-tabs" aria-label="Seções da mensageria">
-        {(['historico', 'cobrancas', 'lembretes'] as const).map((id, i) => (
-          <button type="button" key={id} aria-pressed={aba === id} className={aba === id ? 'ativo' : ''}
-            onClick={() => setAba(id)}>{['Histórico', 'Cobranças', 'Lembretes'][i]}</button>
-        ))}
+  function inserirTag(tag: Tag) {
+    const inicio = campo.current?.selectionStart ?? texto.length
+    const fim = campo.current?.selectionEnd ?? inicio
+    const marcador = '{{' + tag.codigo + '}}'
+    const novo = texto.slice(0, inicio) + marcador + texto.slice(fim)
+    if (novo.length > 4096) return
+    setTexto(novo)
+    requestAnimationFrame(() => {
+      campo.current?.focus()
+      campo.current?.setSelectionRange(inicio + marcador.length, inicio + marcador.length)
+    })
+  }
+
+  async function publicar() {
+    setSalvando(true)
+    setErro('')
+    setAviso('')
+    try {
+      const { data, error } = await executar('publicar_internamente', {
+        evento_codigo: codigo, versao_esperada: versao,
+      })
+      if (error || data?.estado !== 'publicacao_interna') {
+        setErro(error?.code === '40001' ? 'O rascunho mudou. Recarregue antes de publicar.' : 'Revise o texto e as tags do rascunho salvo.')
+        return
+      }
+      setCatalogo(atual => atual && { ...atual, publicacoes_internas: { ...atual.publicacoes_internas, [codigo]: versao } })
+      setAviso('Versão publicada internamente. O envio comercial e a aprovação na Meta são independentes.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const rascunhoAtual = catalogo.rascunhos.find(r => r.evento_codigo === codigo)
+  const modeloSistema = catalogo.modelos_sistema.find(m => m.evento_codigo === codigo)
+  const publicada = catalogo.publicacoes_internas?.[codigo]
+  return <>
+    {erro && <p role="alert">{erro} <button type="button" onClick={() => setReler(r => r + 1)}>Recarregar</button></p>}
+    {aviso && <p className="msg-save-status" role="status">{aviso}</p>}
+    <div className="msg-workspace">
+      <aside className="msg-sidebar">
+        <label className="msg-label">Evento
+          <select className="msg-input" value={codigo} disabled={salvando} onChange={e => {
+            const proximo = catalogo.eventos.find(item => item.codigo === e.target.value)
+            if (proximo) { setErro(''); abrir(proximo, catalogo) }
+          }}><option value="" disabled>Selecione o evento</option>
+            {catalogo.eventos.map(item => <option key={item.codigo} value={item.codigo}>{item.label}</option>)}
+          </select>
+        </label>
+        {evento?.descricao && <p>{evento.descricao}</p>}
+        {modeloSistema && <p>Modelo de sistema · {modeloSistema.estado === 'publicada' ? 'publicação interna' : 'padrão do sistema'}</p>}
+        {rascunhoAtual && <p>Rascunho salvo · versão {rascunhoAtual.versao}</p>}
+        {publicada && <p>Publicação interna · versão {publicada}</p>}
+        {catalogo.historico_rascunhos_habilitado && Boolean(versao) &&
+          <button className="msg-quiet" type="button" disabled={salvando} onClick={() => void consultarVersoes()}>Consultar versões</button>}
+        {versoes.length > 0 && <ul>{versoes.map(v => <li key={v.versao}>
+          <button className="msg-quiet" type="button" disabled={salvando} onClick={() => {
+            setNome(v.nome); setTexto(v.texto); setAviso('Versão ' + v.versao + ' carregada. Salve para criar um novo rascunho.')
+          }}>Usar versão {v.versao}</button>
+        </li>)}</ul>}
+      </aside>
+      <section className="msg-editor">
+        <h2>Editar mensagem</h2>
+        <label className="msg-label">Nome <input className="msg-input" value={nome} maxLength={120} onChange={e => setNome(e.target.value)} disabled={salvando} /></label>
+        <label className="msg-label">Texto
+          <textarea className="msg-textarea" ref={campo} value={texto} maxLength={4096} onChange={e => setTexto(e.target.value)} disabled={salvando} />
+        </label>
+        <div className="msg-tags" aria-label="Tags disponíveis">
+          {tags.map(tag => <button type="button" className="msg-tag" key={tag.codigo} disabled={salvando} onClick={() => inserirTag(tag)}>{tag.label}</button>)}
+        </div>
+        {tagsInvalidas.length > 0 && <p className="msg-issues">Tags incompatíveis com o evento: {tagsInvalidas.join(', ')}.</p>}
+        <div className="msg-controls">
+          <button className="msg-primary" type="button" disabled={!evento || !nome.trim() || salvando} onClick={() => void salvar()}>Salvar rascunho</button>
+          {catalogo.publicacao_habilitada && rascunhoAtual && publicada !== versao &&
+            <button className="msg-quiet" type="button" onClick={() => void publicar()}
+              disabled={salvando || !texto.trim() || tagsInvalidas.length > 0 || rascunhoAtual.nome !== nome || rascunhoAtual.texto !== texto}>Publicar internamente</button>}
+        </div>
+        {!catalogo.publicacao_habilitada && <p className="msg-hint">Publicação indisponível. Salvar um rascunho não altera o envio comercial.</p>}
+      </section>
+      <aside className="msg-preview" aria-label="Prévia WhatsApp">
+        <div className="msg-phone">
+          <div className="msg-phone-top">WhatsApp <span>Exemplo</span></div>
+          <p className="msg-bubble">{previa || 'Digite uma mensagem para visualizar.'}</p>
+        </div>
+      </aside>
+    </div>
+  </>
+}
+
+export default function MensageriaProducao() {
+  const [unidades, setUnidades] = useState<Unidade[] | null>(null)
+  const [indice, setIndice] = useState(0)
+  const [aba, setAba] = useState<Aba>('Modelos e tags')
+  const [erro, setErro] = useState(false)
+  useEffect(() => {
+    const abort = new AbortController()
+    void supabase.rpc('mensageria_editor_unidades_producao').abortSignal(abort.signal).then(({ data, error }) => {
+      if (abort.signal.aborted) return
+      if (error || !Array.isArray(data)) setErro(true)
+      else setUnidades(data)
+    })
+    return () => abort.abort()
+  }, [])
+  const unidade = unidades?.[indice]
+  return <section className="msg-central" aria-labelledby="msg-producao-titulo">
+    <header className="msg-head"><h1 id="msg-producao-titulo">Mensageria</h1>
+      {unidades && unidades.length > 1 && <label className="msg-label">Unidade
+        <select className="msg-input" value={indice} onChange={e => setIndice(Number(e.target.value))}>
+          {unidades.map((u, i) => <option key={u.empresa_id + u.unidade_id} value={i}>{u.nome}</option>)}
+        </select>
+      </label>}
+    </header>
+    {erro && <p role="alert">Não foi possível verificar o acesso à Central.</p>}
+    {!erro && !unidades && <p role="status">Verificando acesso…</p>}
+    {unidades?.length === 0 && <p role="status">Sua conta não tem acesso a nenhuma unidade da Central.</p>}
+    {unidade && <>
+      <nav className="msg-tabs" aria-label="Seções de Mensageria">
+        {abas.map(item => <button type="button" key={item} aria-pressed={aba === item}
+          className={aba === item ? 'ativo' : ''} onClick={() => setAba(item)}>{item}</button>)}
       </nav>
-      {carregando && <p role="status">Carregando Central…</p>}
-      {erro && <p role="alert">{erro}</p>}
-      {resposta && <p role="status">{resposta}</p>}
-      {aba === 'historico' && (
-        <section className="msg-editor">
-          <h2>Histórico e tentativas</h2>
-          <label>Estado <select value={filtro} onChange={e => setFiltro(e.target.value)}>
-            <option value="todos">Todos</option><option value="pendente">Pendentes</option>
-            <option value="enviada">Enviadas</option><option value="delivered">Entregues</option>
-            <option value="read">Lidas</option><option value="falhou">Falhas</option>
-            <option value="resultado_incerto">Resultados incertos</option><option value="cobrancas">Cobranças</option>
-          </select></label>
-          {!carregando && !erro && visiveis.length === 0 && <p>Nenhuma mensagem encontrada.</p>}
-          {visiveis.map(item => (
-            <details key={item.id}>
-              <summary>{item.evento_codigo} · {item.status_meta ?? item.status} · {new Date(item.criada_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</summary>
-              {item.atendimento_id && <p>Atendimento {item.atendimento_id}</p>}
-              {item.cancelamento_motivo && <p>{item.cancelamento_motivo}</p>}
-              <ul>{item.tentativas.map(t => <li key={t.numero}>{t.numero} · {t.status} · {t.detalhe ?? 'Sem detalhe'} {t.codigo_externo && <code>{t.codigo_externo}</code>}</li>)}</ul>
-              {item.tentativas.some(t => t.status === 'enviada') && (
-                <button type="button" disabled={bloqueado} onClick={() => void executar('reprocessar_status', { mensagem: item.id })}>Reprocessar status elegível</button>
-              )}
-            </details>
-          ))}
-          <h2>Auditoria administrativa</h2>
-          {!carregando && !erro && auditoria.length === 0 && <p>Nenhuma operação registrada.</p>}
-          <ul>{auditoria.map(a => <li key={a.id}>{a.acao} · {a.operador_id} · {new Date(a.ocorrido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</li>)}</ul>
-        </section>
-      )}
-      {aba === 'cobrancas' && (
-        <section className="msg-editor">
-          <h2>Modelo e regra de cobrança</h2>
-          <fieldset disabled={bloqueado}>
-            <label><input type="checkbox" checked={cobranca.ativo} onChange={e => editar('ativo', e.target.checked)} /> Cobrança ativa</label>
-            <label>Template Meta <input className="msg-input" value={cobranca.template ?? ''} onChange={e => editar('template', e.target.value)} /></label>
-            <label>Atraso após a data de referência, em dias <input type="number" min={1} max={90} value={cobranca.atraso_dias} onChange={e => editar('atraso_dias', e.target.valueAsNumber)} /></label>
-            <label>Intervalo, em dias <input type="number" min={1} max={30} value={cobranca.intervalo_dias} onChange={e => editar('intervalo_dias', e.target.valueAsNumber)} /></label>
-            <label>Início <input type="time" value={cobranca.inicio.slice(0, 5)} onChange={e => editar('inicio', e.target.value)} /></label>
-            <label>Fim <input type="time" value={cobranca.fim.slice(0, 5)} onChange={e => editar('fim', e.target.value)} /></label>
-            <label>Mensagem <textarea className="msg-input" rows={5} maxLength={1024} value={cobranca.rascunho} onChange={e => editar('rascunho', e.target.value)} /></label>
-            {tags.map(tag => <button type="button" key={tag} onClick={() => editar('rascunho', cobranca.rascunho + '{{' + tag + '}}')}>{tag}</button>)}
-            <p><button className="msg-primary" type="button" onClick={() => void executar('salvar_cobranca', cobranca)}>Salvar rascunho e regra</button>
-              <button type="button" onClick={() => void executar('publicar_cobranca', { revisao: cobranca.revisao })}>Publicar rascunho salvo</button></p>
-            <h3>Prévia com valores informados</h3>
-            {tags.filter(tag => cobranca.rascunho.includes('{{' + tag + '}}')).map(tag => (
-              <label key={tag}>{tag} <input value={previa[tag] ?? ''} onChange={e => setPrevia({ ...previa, [tag]: e.target.value })} /></label>
-            ))}
-            <p style={{ whiteSpace: 'pre-wrap' }}>{textoPrevisto}</p>
-          </fieldset>
-        </section>
-      )}
-      {aba === 'lembretes' && (
-        <section className="msg-editor">
-          <h2>Horários e ocorrências</h2>
-          <fieldset disabled={bloqueado}>
-            <label><input type="checkbox" checked={lembretes.ativo} onChange={e => setLembretes({ ...lembretes, ativo: e.target.checked })} /> Lembretes ativos</label>
-            {modos.map(modo => <label key={modo}><input type="checkbox" checked={lembretes.modos.includes(modo)} onChange={e => setLembretes({
-              ...lembretes, modos: e.target.checked ? [...lembretes.modos, modo] : lembretes.modos.filter(m => m !== modo),
-            })} /> {rotulos[modo]}</label>)}
-            <label>Antecedência, em minutos <input type="number" min={15} max={10080} value={lembretes.antecedencia_minutos} onChange={e => setLembretes({ ...lembretes, antecedencia_minutos: e.target.valueAsNumber })} /></label>
-            <label>Horário da véspera e do mesmo dia <input type="time" value={lembretes.hora_local.slice(0, 5)} onChange={e => setLembretes({ ...lembretes, hora_local: e.target.value })} /></label>
-            <label>Início <input type="time" value={lembretes.inicio_permitido.slice(0, 5)} onChange={e => setLembretes({ ...lembretes, inicio_permitido: e.target.value })} /></label>
-            <label>Fim <input type="time" value={lembretes.fim_permitido.slice(0, 5)} onChange={e => setLembretes({ ...lembretes, fim_permitido: e.target.value })} /></label>
-            <p><button type="button" className="msg-primary" onClick={() => void executar('configurar_lembrete', {
-              ativo: lembretes.ativo && lembretes.modos.length > 0, modos: lembretes.modos, modo: 'antecedencia', antecedencia: lembretes.antecedencia_minutos,
-              hora: lembretes.hora_local, inicio: lembretes.inicio_permitido, fim: lembretes.fim_permitido,
-            })}>Salvar lembretes</button></p>
-          </fieldset>
-        </section>
-      )}
-    </section>
-  )
+      <CentralUnidade key={unidade.empresa_id + unidade.unidade_id} unidade={unidade} aba={aba} />
+    </>}
+  </section>
 }
