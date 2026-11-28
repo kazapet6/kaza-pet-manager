@@ -1,3 +1,5 @@
+import { montarSubmissaoModelo } from '../_shared/whatsapp-eventos/modelosParaRevisao.ts'
+
 const projeto = 'https://fdnjhnzigveoypdkdwkq.supabase.co'
 const origemComercial = 'https://app.kazapetcare.com.br'
 const graph = 'https://graph.facebook.com/v27.0'
@@ -43,6 +45,35 @@ export function criarConsultaTemplates(env: Env, requisitar = fetch) {
         return resposta({ erro: 'SEM_PERMISSAO' }, 403)
       }
       const url = new URL(graph + '/' + waba + '/message_templates')
+      if (escopo.acao === 'submeter') {
+        if (escopo.revisado !== true || typeof escopo.nome !== 'string') {
+          return resposta({ erro: 'REVISAO_OBRIGATORIA' }, 400)
+        }
+        const modelo = montarSubmissaoModelo(escopo.nome)
+        if (!modelo) return resposta({ erro: 'MODELO_INVALIDO' }, 400)
+        const consulta = new URL(url)
+        consulta.search = new URLSearchParams({ name: modelo.name, language: modelo.language, fields: 'id,name,language,status,category,parameter_format,components' }).toString()
+        const headers = { Authorization: 'Bearer ' + token }
+        const existente = await requisitar(consulta.href, {
+          redirect: 'error', signal: AbortSignal.timeout(8000), headers,
+        })
+        if (!existente.ok) return resposta({ erro: 'CONSULTA_META_FALHOU' }, 502)
+        const encontrados = (await existente.json()).data
+        if (!Array.isArray(encontrados)) return resposta({ erro: 'CONSULTA_META_FALHOU' }, 502)
+        const mesmoNome = encontrados.find(m => m.name === modelo.name && m.language === modelo.language)
+        if (mesmoNome) return resposta({ existente: true, template: mesmoNome })
+        const criacao = await requisitar(url.href, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+          headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(modelo),
+        })
+        if (!criacao.ok) return resposta({ erro: 'META_RECUSOU_MODELO' }, 502)
+        const resultado = await criacao.json()
+        if (typeof resultado.id !== 'string' || typeof resultado.status !== 'string') {
+          return resposta({ erro: 'SUBMISSAO_INCERTA' }, 502)
+        }
+        return resposta({ template: { ...resultado, name: modelo.name, language: modelo.language } }, 201)
+      }
+      if (escopo.acao !== undefined && escopo.acao !== 'listar') return resposta({ erro: 'ACAO_INVALIDA' }, 400)
       url.searchParams.set('fields', 'id,name,language,status,category,parameter_format,components')
       url.searchParams.set('limit', '50')
       if (escopo.pagina) url.searchParams.set('after', escopo.pagina)

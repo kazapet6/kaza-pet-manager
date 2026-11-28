@@ -85,3 +85,42 @@ const data = await (await leitura(req())).json()
 assert.equal(data.templates[0].status, 'APPROVED')
 assert.equal(data.proxima, 'cursor_3')
 console.log('PASS: templates Meta, escopo administrativo, gate fechado, consentimento antes do POST, aceitação, limite e transporte incerto')
+
+const nomeCandidato = 'kaza_comprovante_agendamento_v1'
+const reqSubmeter = (extras = {}) => new Request('https://fixture.invalid', {
+  method: 'POST', headers: { origin: 'https://app.kazapetcare.com.br', authorization: 'Bearer token.fixture' },
+  body: JSON.stringify({ empresa, unidade, acao: 'submeter', nome: nomeCandidato, revisado: true, ...extras }),
+})
+let existeModelo = false
+let postagens = 0
+const submissao = criarConsultaTemplates({ get: n => values[n] }, async (url, opcoes) => {
+  if (url.includes('supabase.co')) return Response.json(permitido ? [{ empresa_id: empresa, unidade_id: unidade }] : [])
+  const destino = new URL(url)
+  assert.equal(destino.pathname, '/v27.0/123456/message_templates')
+  if (opcoes.method !== 'POST') {
+    assert.equal(destino.searchParams.get('name'), nomeCandidato)
+    return Response.json({ data: existeModelo ? [{ ...meta, name: nomeCandidato }] : [] })
+  }
+  postagens++
+  assert.deepEqual(JSON.parse(opcoes.body), {
+    name: nomeCandidato, language: 'pt_BR', category: 'UTILITY', parameter_format: 'POSITIONAL',
+    components: [{ type: 'BODY', text: 'Olá, {{1}}. Registramos o agendamento de {{2}} para {{3}}. Equipe Kaza Pet Care.',
+      example: { body_text: [['Alex', 'Pipoca', '15/12/2026']] } }],
+  })
+  existeModelo = true
+  return Response.json({ id: '1234567', status: 'PENDING' })
+})
+permitido = false
+assert.equal((await submissao(reqSubmeter())).status, 403)
+permitido = true
+assert.equal((await submissao(reqSubmeter({ revisado: false }))).status, 400)
+assert.equal((await submissao(reqSubmeter({ nome: 'kaza_confirmacao_agendamento' }))).status, 400)
+assert.equal(postagens, 0)
+const primeiro = await submissao(reqSubmeter())
+assert.equal(primeiro.status, 201)
+assert.equal((await primeiro.json()).template.status, 'PENDING')
+const repeticao = await (await submissao(reqSubmeter())).json()
+assert.equal(repeticao.existente, true)
+assert.equal(repeticao.template.status, 'APPROVED')
+assert.equal(postagens, 1)
+console.log('PASS: revisão obrigatória, quatro modelos permitidos, POST de criação e consulta de repetição')

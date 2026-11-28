@@ -71,7 +71,7 @@ function Mensagens({ escopo, confirmacoes }: {
   </section>
 }
 
-function CentralUnidade({ unidade, aba }: { unidade: Unidade; aba: Aba }) {
+function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; setAba: (aba: Aba) => void }) {
   const escopo = { p_empresa: unidade.empresa_id, p_unidade: unidade.unidade_id }
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
   const [codigo, setCodigo] = useState('')
@@ -120,7 +120,13 @@ function CentralUnidade({ unidade, aba }: { unidade: Unidade; aba: Aba }) {
   if (aba === 'Automações') return <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
     tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
     comercial={catalogo.envio_comercial_ativo} />
-  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} />
+  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} editarModelo={(codigoModelo, proposta) => {
+    const escolhido = catalogo.eventos.find(e => e.codigo === codigoModelo)
+    if (!escolhido) return
+    abrir(escolhido, catalogo)
+    setTexto(proposta)
+    setAba('Modelos e tags')
+  }} />
 
   const evento = catalogo.eventos.find(e => e.codigo === codigo)
   const tags = catalogo.tags.filter(tag => evento && tag.contextos.includes(evento.contexto))
@@ -282,7 +288,7 @@ export default function MensageriaProducao() {
         {abas.map(item => <button type="button" key={item} aria-pressed={aba === item}
           className={aba === item ? 'ativo' : ''} onClick={() => setAba(item)}>{item}</button>)}
       </nav>
-      <CentralUnidade key={unidade.empresa_id + unidade.unidade_id} unidade={unidade} aba={aba} />
+      <CentralUnidade key={unidade.empresa_id + unidade.unidade_id} unidade={unidade} aba={aba} setAba={setAba} />
     </>}
   </section>
 }

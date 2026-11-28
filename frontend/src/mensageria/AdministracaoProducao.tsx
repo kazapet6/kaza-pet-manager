@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { prepararCorpoMeta } from '../../../supabase/functions/_shared/whatsapp-eventos/templates'
 
+import { modelosParaRevisao, montarSubmissaoModelo } from '../../../supabase/functions/_shared/whatsapp-eventos/modelosParaRevisao'
+
 type Escopo = { p_empresa: string; p_unidade: string }
 type Evento = { codigo: string; label: string; contexto: string }
 type Tag = { codigo: string; contextos: string[] }
@@ -123,8 +125,14 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
   </section>
 }
 
-export function IntegracoesProducao({ escopo }: { escopo: Escopo }) {
+export function IntegracoesProducao({ escopo, editarModelo }: { escopo: Escopo; editarModelo: (evento: string, texto: string) => void }) {
   const [templates, setTemplates] = useState<Meta[]>([])
+  const [nomeModelo, setNomeModelo] = useState('')
+  const [revisado, setRevisado] = useState(false)
+  const [envioMeta, setEnvioMeta] = useState(false)
+  const [resultadoMeta, setResultadoMeta] = useState('')
+  const candidato = modelosParaRevisao.find(m => m.nome === nomeModelo)
+  const payload = nomeModelo && montarSubmissaoModelo(nomeModelo)
   const [proxima, setProxima] = useState<string | null>(null)
   const [carregado, setCarregado] = useState(false)
   const [metaErro, setMetaErro] = useState(false)
@@ -150,6 +158,30 @@ export function IntegracoesProducao({ escopo }: { escopo: Escopo }) {
         setCarregado(true)
       }
     } finally { setMetaCarregando(false) }
+  }
+
+  async function submeterMeta() {
+    if (!candidato || !revisado || envioMeta) return
+    setEnvioMeta(true)
+    setResultadoMeta('')
+    try {
+      const { data, error } = await supabase.functions.invoke('mensageria-templates-meta', {
+        body: { empresa: escopo.p_empresa, unidade: escopo.p_unidade,
+          acao: 'submeter', revisado: true, nome: candidato.nome },
+      })
+      const template = data?.template as Meta | undefined
+      if (error || !template?.id || !template.status) {
+        setResultadoMeta('A submissão não pôde ser confirmada. Consulte a conta oficial antes de tentar novamente.')
+        return
+      }
+      setTemplates(outros => [...outros.filter(t => t.id !== template.id), template])
+      setRevisado(false)
+      setResultadoMeta(data.existente ? 'Já cadastrado na Meta: ' + template.status : 'Enviado para análise da Meta: ' + template.status)
+    } catch {
+      setResultadoMeta('A submissão não pôde ser confirmada. Consulte a conta oficial antes de tentar novamente.')
+    } finally {
+      setEnvioMeta(false)
+    }
   }
 
   async function consultarClientes() {
@@ -199,6 +231,32 @@ export function IntegracoesProducao({ escopo }: { escopo: Escopo }) {
     {carregado && !templates.length && <p>Nenhum template encontrado.</p>}
     <ul>{templates.map(t => <li key={t.id}>{t.name} · {t.language} · {t.status} · ID {t.id}</li>)}</ul>
     {proxima && <button className="msg-quiet" disabled={metaCarregando} type="button" onClick={() => void consultarMeta(proxima)}>Carregar próxima página</button>}
+    <h3>Modelos para revisão</h3>
+    <label className="msg-label">Modelo preparado
+      <select className="msg-input" value={nomeModelo} disabled={envioMeta} onChange={e => {
+        setNomeModelo(e.target.value)
+        setRevisado(false)
+        setResultadoMeta('')
+      }}>
+        <option value="">Selecione</option>
+        {modelosParaRevisao.map(m => <option value={m.nome} key={m.nome}>{m.rotulo}</option>)}
+      </select>
+    </label>
+    {candidato && payload && <>
+      <p>{payload.name} · pt_BR · Utilidade</p>
+      <p className="msg-bubble">{candidato.texto}</p>
+      <details><summary>Parâmetros e exemplos que serão enviados à Meta</summary>
+        <p>{payload.components[0].text}</p>
+        <ol>{payload.components[0].example.body_text[0].map((v, i) => <li key={i}>{v}</li>)}</ol>
+      </details>
+      <button type="button" className="msg-quiet" disabled={envioMeta} onClick={() => editarModelo(candidato.evento, candidato.texto)}>Abrir no editor interno</button>
+      <label className="msg-label"><span><input type="checkbox" checked={revisado} disabled={envioMeta}
+        onChange={e => setRevisado(e.target.checked)} /> Revisei o texto e autorizo a submissão deste modelo à Meta</span></label>
+      <button className="msg-primary" type="button" disabled={!revisado || envioMeta} onClick={() => void submeterMeta()}>
+        Submeter à Meta
+      </button>
+    </>}
+    {resultadoMeta && <p role="status">{resultadoMeta}</p>}
     <h2>Consentimento dos clientes</h2>
     <form onSubmit={e => { e.preventDefault(); void consultarClientes() }}>
       <label className="msg-label">Buscar pelo nome <input className="msg-input" value={busca} maxLength={100} onChange={e => setBusca(e.target.value)} /></label>
