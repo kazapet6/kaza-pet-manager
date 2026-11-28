@@ -44,7 +44,7 @@ $senha = Read-Host 'Senha atual do PostgreSQL de produção' -AsSecureString
 $ponteiro = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($senha)
 try {
   foreach ($nome in $parametrosPg.Keys) {
-    [Environment]::SetEnvironmentVariable($nome, $parametrosPg[$nome], $processo)
+    if ($null -eq $parametrosPg[$nome]) { Remove-Item -LiteralPath "Env:$nome" -ErrorAction SilentlyContinue } else { [Environment]::SetEnvironmentVariable($nome, $parametrosPg[$nome], $processo) }
   }
   [Environment]::SetEnvironmentVariable('PGPASSWORD', [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ponteiro), $processo)
   $identidade = & $psql -X -w -At -v ON_ERROR_STOP=1 -c "
@@ -72,12 +72,19 @@ try {
   Set-Acl -LiteralPath $destino -AclObject $acl
 
   $dump = Join-Path $destino 'banco.dump'
-  & $pgdump -w --format=custom --file=$dump
-  if ($LASTEXITCODE -ne 0) { throw "Dump incompleto. Diretório privado: $destino" }
-  & $pgdumpall -w --roles-only --no-role-passwords --file=(Join-Path $destino 'roles.sql')
-  if ($LASTEXITCODE -ne 0) { throw "Inventário de papéis incompleto. Diretório privado: $destino" }
-  & $pgrestore --list $dump | Set-Content (Join-Path $destino 'toc.txt') -Encoding utf8
-  if ($LASTEXITCODE -ne 0) { throw "Leitura do arquivo falhou. Diretório privado: $destino" }
+  $roles = Join-Path $destino 'roles.sql'
+  $dumpLog = Join-Path $destino 'pg_dump.log'
+  $rolesLog = Join-Path $destino 'pg_dumpall.log'
+  $verifyLog = Join-Path $destino 'pg_restore.log'
+
+  & $pgdump --no-password --format=custom --verbose --file $dump 2> $dumpLog
+  if ($LASTEXITCODE -ne 0) { throw "Dump incompleto. Confira pg_dump.log no diretório privado: $destino" }
+  & $pgrestore --file NUL $dump 2> $verifyLog
+  if ($LASTEXITCODE -ne 0) { throw "Leitura completa do dump falhou. Diretório privado: $destino" }
+  & $pgdumpall --no-password --roles-only --no-role-passwords --file $roles 2> $rolesLog
+  if ($LASTEXITCODE -ne 0) { throw "Exportação dos papéis falhou. Confira pg_dumpall.log no diretório privado: $destino" }
+  & $pgrestore --list $dump | Set-Content -LiteralPath (Join-Path $destino 'toc.txt') -Encoding utf8
+  if ($LASTEXITCODE -ne 0) { throw "Leitura do catálogo falhou. Diretório privado: $destino" }
   Get-ChildItem -LiteralPath $destino -File | Get-FileHash -Algorithm SHA256 |
     Select-Object @{n='arquivo';e={Split-Path $_.Path -Leaf}}, Hash |
     ConvertTo-Json | Set-Content (Join-Path $destino 'sha256.json') -Encoding utf8
@@ -87,6 +94,6 @@ try {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ponteiro)
   $senha.Dispose()
   foreach ($nome in $anterior.Keys) {
-    [Environment]::SetEnvironmentVariable($nome, $anterior[$nome], $processo)
+    if ($null -eq $anterior[$nome]) { Remove-Item -LiteralPath "Env:$nome" -ErrorAction SilentlyContinue } else { [Environment]::SetEnvironmentVariable($nome, $anterior[$nome], $processo) }
   }
 }
