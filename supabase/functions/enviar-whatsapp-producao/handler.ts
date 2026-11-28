@@ -1,3 +1,4 @@
+import { montarCobrancaMeta } from '../_shared/whatsapp-producao/cobranca.ts'
 import { prepararConviteProducao, NOME_TEMPLATE_CONFIRMACAO } from '../_shared/whatsapp-producao/convite.ts'
 import { enviarMeta, type ResultadoMeta } from '../_shared/whatsapp-producao/transporte.ts'
 import { confereSegredo } from '../consumidor-whatsapp-producao/handler.ts'
@@ -59,7 +60,11 @@ export function criarEnvioProducao(env: { get(nome: string): string | undefined 
       const modelo = Array.isArray(modelos) && modelos.find(m => m?.name === NOME_TEMPLATE_CONFIRMACAO && m?.language === 'pt_BR')
       if (!modelo) return Response.json({ codigo: 'TEMPLATE_INDISPONIVEL' }, { status: 409 })
       await rpc('mensageria_recuperar_whatsapp_producao', {})
-      await rpc('mensageria_preparar_convite_producao', { p_waba: waba, p_phone: phone, p_destino: destino.slice(1) })
+      await rpc('mensageria_programar_lembretes_producao', { p_waba: waba, p_phone: phone, p_destino: destino.slice(1) })
+      const cobrancaAtiva = () => ativo() && env.get('WHATSAPP_COBRANCA_PRODUCAO_PILOTO') === 'true'
+      if (cobrancaAtiva()) {
+        await rpc('mensageria_enfileirar_cobranca_producao', { p_waba: waba, p_phone: phone, p_destino: destino.slice(1) })
+      }
       const registro = await rpc('mensageria_reservar_whatsapp_producao', { p_waba: waba, p_phone: phone, p_destino: destino.slice(1) })
       if (!registro) return Response.json({ estado: 'vazio' })
       let resultado: ResultadoMeta = { estado: 'recusada', wamid: null }
@@ -93,6 +98,25 @@ export function criarEnvioProducao(env: { get(nome: string): string | undefined 
           context: { message_id: envio.contexto }, text: { body: envio.texto, preview_url: false },
           biz_opaque_callback_data: registro.reserva,
         }, requisitar)
+      }
+      if (cobrancaAtiva() && envio?.kind === 'cobranca' && envio.to === destino.slice(1) &&
+        /^[a-z][a-z0-9_]{2,100}$/.test(envio.template)) {
+        const templates = await consultarMeta('/' + waba + '/message_templates?name=' +
+          envio.template + '&fields=name,language,category,status,components')
+        const aprovado = Array.isArray(templates) && templates.find(t => t?.name === envio.template &&
+          t?.status === 'APPROVED' && t?.language === 'pt_BR' && t?.category === 'UTILITY')
+        if (aprovado) {
+          // A consulta financeira é o último I/O antes do POST Meta.
+          const atual = await rpc('mensageria_revalidar_cobranca_producao', { p_reserva: registro.reserva })
+          if (!atual) {
+            const cancelada = await rpc('mensageria_cancelar_cobranca_producao', { p_reserva: registro.reserva })
+            return Response.json({ estado: cancelada === true ? 'cancelada' : 'incerta' })
+          }
+          const corpo = atual.template === envio.template &&
+            montarCobrancaMeta(aprovado, atual.template, atual.modelo, atual.variaveis, envio.to)
+          if (corpo && cobrancaAtiva()) resultado = await enviarMeta(graph + '/' + phone + '/messages', token,
+            { ...corpo, biz_opaque_callback_data: registro.reserva }, requisitar)
+        }
       }
       const salvo = await rpc('mensageria_finalizar_whatsapp_producao', {
         p_reserva: registro.reserva, p_resultado: resultado.estado, p_wamid: resultado.wamid,
