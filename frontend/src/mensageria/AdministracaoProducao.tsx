@@ -17,7 +17,7 @@ type Regra = {
 }
 type Config = { regras: Regra[]; servicos: { id: string; nome: string }[]; modelos_publicados: Rascunho[]; envio_habilitado: boolean }
 type Cliente = { id: string; nome: string; final: string | null; estado: string }
-const eventosConfiguraveis = ['COMPROVANTE_AGENDAMENTO', 'CONFIRMACAO_AGENDAMENTO', 'RESUMO_USO_PACOTE',
+const eventosConfiguraveis = ['COMPROVANTE_AGENDAMENTO', 'COMPROVANTE_AGENDAMENTO_TAXIDOG', 'CONFIRMACAO_AGENDAMENTO', 'RESUMO_USO_PACOTE',
   'AGENDAMENTO_REMARCADO', 'AGENDAMENTO_CANCELADO']
 const estadoTelefone: Record<string, string> = {
   autorizado: 'Autorizado', revogado: 'Revogado', telefone_invalido: 'Telefone inválido',

@@ -1,6 +1,7 @@
 // A ordem dos parâmetros deve corresponder a prepararCorpoMeta da Edge.
 export const EVENTOS_META_EDITORIAIS = [
   { codigo: 'COMPROVANTE_AGENDAMENTO', nome: 'Comprovante de agendamento' },
+  { codigo: 'COMPROVANTE_AGENDAMENTO_TAXIDOG', nome: 'Comprovante de agendamento - TaxiDog' },
   { codigo: 'RESUMO_USO_PACOTE', nome: 'Resumo de utilização do pacote' },
   { codigo: 'AGENDAMENTO_REMARCADO', nome: 'Agendamento remarcado' },
   { codigo: 'AGENDAMENTO_CANCELADO', nome: 'Agendamento cancelado' },
