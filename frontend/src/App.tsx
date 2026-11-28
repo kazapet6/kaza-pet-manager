@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useEffect } from 'react'
 import type { User } from '@supabase/supabase-js'
 import './App.css'
@@ -21,6 +21,7 @@ import { SistemaProvider } from './context/SistemaProvider'
 import { AgendaProvider } from './context/AgendaProvider'
 import WhatsAppHmlPiloto from './whatsappHml/WhatsAppHmlPiloto'
 import MensageriaCentral from './mensageria/MensageriaCentral'
+import MensageriaProducao from './mensageria/MensageriaProducao'
 import { WHATSAPP_HML_HABILITADO, WHATSAPP_HML_INTEGRADO } from './whatsappHml/configuracao'
 
 function App() {
@@ -131,7 +132,11 @@ function App() {
               : 'Visão geral'
 
   const adminWhatsAppHml = usuarioAtual?.app_metadata?.whatsapp_admin === true
-  const mostrarMensageria = import.meta.env.VITE_MENSAGERIA_STUDIO_ENABLED === 'true' &&
+  const mostrarMensageriaProducao = import.meta.env.VITE_MENSAGERIA_PRODUCAO_LEITURA === 'true' &&
+    import.meta.env.VITE_SUPABASE_URL === 'https://fdnjhnzigveoypdkdwkq.supabase.co' &&
+    Boolean(import.meta.env.VITE_MENSAGERIA_PRODUCAO_EMPRESA && import.meta.env.VITE_MENSAGERIA_PRODUCAO_UNIDADE) &&
+    adminWhatsAppHml && usuarioAtual?.app_metadata?.role === 'internal'
+  const mostrarMensageria = mostrarMensageriaProducao || import.meta.env.VITE_MENSAGERIA_STUDIO_ENABLED === 'true' &&
     (!WHATSAPP_HML_HABILITADO || adminWhatsAppHml)
 
   function renderizarPagina() {
@@ -143,6 +148,7 @@ function App() {
 
       case 'mensageria':
         if (!mostrarMensageria) return <p role="alert">Mensageria indisponível para esta conta.</p>
+        if (mostrarMensageriaProducao) return <MensageriaProducao />
         if (WHATSAPP_HML_INTEGRADO) return <WhatsAppHmlPiloto integrado email={usuarioAtual?.email ?? ''} autorizado={adminWhatsAppHml} onSair={sairDoSistema} />
         return <MensageriaCentral />
 
@@ -311,7 +317,7 @@ function App() {
               onClick={() => setPaginaAtual('mensageria')}
             >
               <span className="nav-icon">✉️</span>
-              <span>Mensageria (laboratório)</span>
+              <span>{mostrarMensageriaProducao ? 'Mensageria' : 'Mensageria (laboratório)'}</span>
             </button>
           )}
           <button
