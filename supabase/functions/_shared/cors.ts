@@ -1,4 +1,5 @@
 export const ORIGENS_OFICIAIS = [
+  'https://app.kazapetcare.com.br',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'https://kaza-pet-manager.vercel.app',
