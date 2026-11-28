@@ -27,6 +27,7 @@ create table public.contrato_credito_eventos(id uuid primary key default gen_ran
   ciclo_id uuid,atendimento_id uuid,estado_anterior text,estado_novo text,ocorrido_em timestamptz);
 
 \i /tmp/eventos.sql
+\i /tmp/produtores.sql
 
 do $$
 declare

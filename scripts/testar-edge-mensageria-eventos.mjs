@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import { criarConsumidorEventos } from '../supabase/functions/mensageria-consumir-eventos/handler.ts'
+import { criarConsultaTemplates } from '../supabase/functions/mensageria-templates-meta/handler.ts'
+import { conferirTemplate, prepararCorpoMeta } from '../supabase/functions/_shared/whatsapp-eventos/templates.ts'
+
+const empresa = '10000000-0000-0000-0000-000000000011'
+const unidade = '10000000-0000-0000-0000-000000000021'
+const reserva = '10000000-0000-0000-0000-000000000001'
+const values = {
+  SUPABASE_URL: 'https://fdnjhnzigveoypdkdwkq.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'fixture',
+  SUPABASE_ANON_KEY: 'fixture', WHATSAPP_PRODUCAO_META_TOKEN: 'fixture', WHATSAPP_OUTBOX_EVENTOS_ATIVO: 'true',
+  WHATSAPP_PRODUCAO_EMPRESA: empresa, WHATSAPP_PRODUCAO_UNIDADE: unidade, WHATSAPP_PRODUCAO_WABA_ID: '123456',
+  WHATSAPP_PRODUCAO_PHONE_NUMBER_ID: '234567', WHATSAPP_OUTBOX_EVENTOS_SEGREDO: 'x'.repeat(32),
+}
+const fixture = { id: '345678', nome: 'novo_agendamento', idioma: 'pt_BR', corpo: 'Olá, {{1}}.', tags: ['NOME_TUTOR'] }
+const meta = { id: fixture.id, name: fixture.nome, language: fixture.idioma, status: 'APPROVED', category: 'UTILITY',
+  parameter_format: 'POSITIONAL', components: [{ type: 'BODY', text: fixture.corpo }] }
+
+assert.deepEqual(prepararCorpoMeta('Olá, {{NOME_TUTOR}}.', ['NOME_TUTOR']), { corpo: fixture.corpo, tags: fixture.tags })
+assert.throws(() => prepararCorpoMeta('{{PENDENTE}}', ['NOME_TUTOR']), /TAG_INCOMPATIVEL/)
+assert.equal(conferirTemplate(meta, fixture), true)
+assert.equal(conferirTemplate({ ...meta, parameter_format: 'NAMED' }, fixture), false)
+assert.equal(conferirTemplate({ ...meta, components: [...meta.components, { type: 'BUTTONS' }] }, fixture), false)
+
+async function rodar({ aprovado = true, autoriza = true, ativo = true, retorno = 'aceito', valor = 'Tutor sintético' } = {}) {
+  const chamadas = []
+  const env = { get: n => n === 'WHATSAPP_OUTBOX_EVENTOS_ATIVO' ? String(ativo) : values[n] }
+  const handler = criarConsumidorEventos(env, async (url, opcoes) => {
+    const u = new URL(url)
+    if (u.hostname.includes('supabase')) {
+      const p = JSON.parse(opcoes.body)
+      chamadas.push(p.p_acao)
+      if (p.p_acao === 'reservar') return Response.json({ reserva })
+      if (p.p_acao === 'preparar') return Response.json({ ...fixture, reserva, to: '5511900000000',
+        snapshot: { NOME_TUTOR: valor }, prova: 'prova-dados' })
+      if (p.p_acao === 'autorizar') {
+        assert.equal(p.p_wamid, 'prova-dados')
+        return Response.json(autoriza ? { reserva } : null)
+      }
+      return Response.json(null)
+    }
+    if (u.pathname.endsWith('/message_templates')) {
+      chamadas.push('meta:templates')
+      return Response.json({ data: [{ ...meta, status: aprovado ? 'APPROVED' : 'PENDING' }] })
+    }
+    assert.ok(u.pathname.endsWith('/messages'))
+    chamadas.push('meta:post')
+    const body = JSON.parse(opcoes.body)
+    assert.equal(body.biz_opaque_callback_data, 'kaza-evento:' + reserva)
+    assert.equal(body.template.components[0].parameters[0].text, 'Tutor sintético')
+    if (retorno === 'incerto') throw new DOMException('timeout', 'TimeoutError')
+    if (retorno === 'limitada') return new Response(null, { status: 429 })
+    return Response.json({ messaging_product: 'whatsapp', messages: [{ id: 'wamid.sintetico_teste' }] })
+  })
+  const r = await handler(new Request('https://fixture.invalid', { method: 'POST',
+    headers: { 'x-whatsapp-worker-secret': values.WHATSAPP_OUTBOX_EVENTOS_SEGREDO } }))
+  return { chamadas, estado: (await r.json()).estado }
+}
+assert.deepEqual((await rodar({ ativo: false })).chamadas, [])
+for (const caso of [{ aprovado: false }, { autoriza: false }, { valor: null }]) {
+  assert.ok(!(await rodar(caso)).chamadas.includes('meta:post'))
+}
+assert.deepEqual((await rodar()).chamadas.slice(-3), ['autorizar', 'meta:post', 'aceita'])
+assert.equal((await rodar({ retorno: 'incerto' })).chamadas.at(-1), 'incerta')
+assert.equal((await rodar({ retorno: 'limitada' })).chamadas.at(-1), 'limitada')
+
+let consulta = false
+let permitido = false
+const leitura = criarConsultaTemplates({ get: n => values[n] }, async (url, opcoes) => {
+  if (url.includes('supabase.co')) return Response.json(permitido ? [{ empresa_id: empresa, unidade_id: unidade }] : [])
+  consulta = true
+  assert.equal(new URL(url).searchParams.get('after'), 'cursor_2')
+  assert.equal(opcoes.method, undefined)
+  return Response.json({ data: [meta], paging: { next: 'https://ignorado.invalid', cursors: { after: 'cursor_3' } } })
+})
+const req = (origin = 'https://app.kazapetcare.com.br') => new Request('https://fixture.invalid', {
+  method: 'POST', headers: { origin, authorization: 'Bearer token.fixture' },
+  body: JSON.stringify({ empresa, unidade, pagina: 'cursor_2' }),
+})
+assert.equal((await leitura(req('https://origem.invalid'))).status, 403)
+assert.equal((await leitura(req())).status, 403)
+assert.equal(consulta, false)
+permitido = true
+const data = await (await leitura(req())).json()
+assert.equal(data.templates[0].status, 'APPROVED')
+assert.equal(data.proxima, 'cursor_3')
+console.log('PASS: templates Meta, escopo administrativo, gate fechado, consentimento antes do POST, aceitação, limite e transporte incerto')

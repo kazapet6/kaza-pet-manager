@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { extrairTags } from './motor'
+import { AutomacoesProducao, IntegracoesProducao } from './AdministracaoProducao'
 import './MensageriaCentral.css'
 
 type Unidade = { empresa_id: string; unidade_id: string; nome: string }
@@ -116,16 +117,10 @@ function CentralUnidade({ unidade, aba }: { unidade: Unidade; aba: Aba }) {
 
   if (!catalogo) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando catálogo da unidade…'}</p>
   if (aba === 'Confirmações' || aba === 'Histórico') return <Mensagens escopo={escopo} confirmacoes={aba === 'Confirmações'} />
-  if (aba === 'Automações') return <section className="msg-editor">
-    <h2>Operação comercial</h2>
-    <p>{catalogo.envio_comercial_ativo ? 'Envio comercial ativo nesta unidade.' : 'Envio comercial inativo nesta unidade.'}</p>
-    <p>Horários, gatilhos e ativação por evento aguardam integração com o worker. Cobranças desativadas.</p>
-  </section>
-  if (aba === 'Integrações') return <section className="msg-editor">
-    <h2>WhatsApp Business</h2>
-    <p>O acompanhamento da aprovação de templates na Meta ainda não está conectado à Central.</p>
-    <p>A aprovação na Meta, a publicação interna e a ativação de uma automação são etapas independentes.</p>
-  </section>
+  if (aba === 'Automações') return <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
+    tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
+    comercial={catalogo.envio_comercial_ativo} />
+  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} />
 
   const evento = catalogo.eventos.find(e => e.codigo === codigo)
   const tags = catalogo.tags.filter(tag => evento && tag.contextos.includes(evento.contexto))

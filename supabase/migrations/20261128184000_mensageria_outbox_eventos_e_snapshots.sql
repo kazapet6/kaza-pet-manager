@@ -164,9 +164,6 @@ exception when others then
 end;
 $$;
 revoke all on function mensageria_interna.whatsapp_capturar_uso_credito() from public,anon,authenticated,service_role;
-create constraint trigger whatsapp_capturar_uso_credito
-after insert on public.contrato_credito_eventos
-deferrable initially deferred for each row execute function mensageria_interna.whatsapp_capturar_uso_credito();
 
 create function mensageria_interna.whatsapp_snapshot_horarios_atendimento(p_atendimento uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
@@ -224,9 +221,6 @@ exception when others then
 end;
 $$;
 revoke all on function mensageria_interna.whatsapp_capturar_agenda() from public,anon,authenticated,service_role;
-create constraint trigger whatsapp_capturar_agenda
-after insert or update on public.atendimentos
-deferrable initially deferred for each row execute function mensageria_interna.whatsapp_capturar_agenda();
 
 create function mensageria_interna.whatsapp_horario_confirmacao(
   regra mensageria_interna.whatsapp_regras_evento,p_criacao timestamptz,p_referencia timestamptz
@@ -305,7 +299,4 @@ exception when others then
 end;
 $$;
 revoke all on function mensageria_interna.whatsapp_capturar_confirmacao() from public,anon,authenticated,service_role;
-create constraint trigger whatsapp_capturar_confirmacao
-after insert or update on public.atendimentos
-deferrable initially deferred for each row execute function mensageria_interna.whatsapp_capturar_confirmacao();
 commit;
