@@ -1,0 +1,7 @@
+{
+  "slug": "consumidor-whatsapp-producao",
+  "version": 14,
+  "verify_jwt": true,
+  "entrypoint": "supabase/functions/consumidor-whatsapp-producao/index.ts",
+  "bundle_sha256": "36eee6143f518a364d1d9bf4ee789747dde1f90a4798ff104f4e1ec7bf009d5c"
+}

@@ -1,0 +1,7 @@
+{
+  "slug": "enviar-whatsapp-producao",
+  "version": 15,
+  "verify_jwt": true,
+  "entrypoint": "functions/enviar-whatsapp-producao/index.ts",
+  "bundle_sha256": "8e2b50f3186c3fb08f712b05947c7868ac1ca723229055ff77fb5fac993c647a"
+}

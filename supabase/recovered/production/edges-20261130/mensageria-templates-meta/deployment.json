@@ -1,0 +1,7 @@
+{
+  "slug": "mensageria-templates-meta",
+  "version": 5,
+  "verify_jwt": true,
+  "entrypoint": "mensageria-templates-meta/index.ts",
+  "bundle_sha256": "8854c1807b361eb9bf97ffd2ee653bd86308e99c6bd931e4469c7557fed3fc43"
+}

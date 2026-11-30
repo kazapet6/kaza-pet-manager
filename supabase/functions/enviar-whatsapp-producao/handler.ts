@@ -84,10 +84,14 @@ export function criarEnvioProducao(env: { get(nome: string): string | undefined 
           botoes[0].parameters[0].payload = envio.confirmar
           botoes[1].parameters[0].payload = envio.remarcar
           corpo = { ...convite.corpoApi, biz_opaque_callback_data: registro.reserva }
-        } catch {
-          // Entrada inválida é recusada antes de iniciar o transporte.
+        } catch (erro) {
+          // Diagnóstico por lista fechada: jamais registrar texto arbitrário, tokens ou dados de clientes.
+          const motivo = erro instanceof Error ? erro.message : ''
+          const permitidos = ['TEMPLATE_OFICIAL_INCOMPATIVEL','DESTINATARIO_NAO_AUTORIZADO','TEMPLATE_INVALIDO','PARAMETROS_INVALIDOS','ENTROPIA_INSUFICIENTE','CONVITE_INVALIDO']
+          console.warn('WA_PILOTO_PRE_POST', permitidos.includes(motivo) ? motivo : 'MONTAGEM_INVALIDA')
         }
         if (corpo && ativo()) resultado = await enviarMeta(graph + '/' + phone + '/messages', token, corpo, requisitar)
+        else if (corpo) console.warn('WA_PILOTO_PRE_POST', 'JANELA_EXPIRADA')
       }
       if (ativo() && envio?.kind === 'agradecimento' && envio.to === destino.slice(1) &&
         typeof envio.texto === 'string' && envio.texto.trim().length > 0 && envio.texto.length <= 4096 &&

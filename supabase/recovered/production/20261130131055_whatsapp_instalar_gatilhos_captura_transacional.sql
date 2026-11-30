@@ -1,0 +1,5 @@
+begin;
+create constraint trigger whatsapp_captura_agenda_insert after insert on public.atendimentos deferrable initially deferred for each row execute function mensageria_interna.whatsapp_capturar_agenda();
+create constraint trigger whatsapp_captura_agenda_update after update on public.atendimentos deferrable initially deferred for each row when (old.status is distinct from new.status or old.grupo_agendamento_id is distinct from new.grupo_agendamento_id) execute function mensageria_interna.whatsapp_capturar_agenda();
+create constraint trigger whatsapp_captura_credito_consumido after insert on public.contrato_credito_eventos deferrable initially deferred for each row when (new.estado_novo='consumido' and new.atendimento_id is not null) execute function mensageria_interna.whatsapp_capturar_uso_credito();
+commit;

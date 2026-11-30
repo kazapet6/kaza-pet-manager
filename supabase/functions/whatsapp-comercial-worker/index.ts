@@ -1,3 +1,4 @@
+import { consumirOutbox } from '../_shared/whatsapp-eventos/consumidorOutbox.ts'
 import { prepararConviteProducao,NOME_TEMPLATE_CONFIRMACAO } from '../_shared/whatsapp-producao/convite.ts'
 import { enviarMeta,type ResultadoMeta } from '../_shared/whatsapp-producao/transporte.ts'
 const projeto='https://fdnjhnzigveoypdkdwkq.supabase.co'
@@ -41,7 +42,10 @@ export function criarWorkerComercial(env:{get(n:string):string|undefined},requis
    await rpc('mensageria_lote_inbox_producao',{...conta,p_limite:10})
    await rpc('mensageria_recuperar_whatsapp_producao',scope)
    const registro=await rpc('mensageria_comercial_reservar',{...scope,...conta})
-   if(!registro)return resposta('CICLO_SEM_ENVIO')
+   if(!registro){
+    try{return resposta(await consumirOutbox(rpc,consultar,scope,conta,graph,token,requisitar))}
+    catch{console.warn('WA_OUTBOX_CICLO_INDISPONIVEL');return resposta('OUTBOX_CICLO_INDISPONIVEL',502)}
+   }
    if(!uuid.test(registro.reserva))return resposta('RESERVA_INVALIDA',502)
    const reserva={...scope,p_reserva:registro.reserva}
    const envio=registro.envio

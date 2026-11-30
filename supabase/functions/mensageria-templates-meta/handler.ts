@@ -1,5 +1,4 @@
 import { administrarModeloMeta } from './modelosEditoriais.ts'
-import { montarSubmissaoModelo } from '../_shared/whatsapp-eventos/modelosParaRevisao.ts'
 
 const projeto = 'https://fdnjhnzigveoypdkdwkq.supabase.co'
 const origemComercial = 'https://app.kazapetcare.com.br'
@@ -46,8 +45,18 @@ export function criarConsultaTemplates(env: Env, requisitar = fetch) {
         return resposta({ erro: 'SEM_PERMISSAO' }, 403)
       }
       const url = new URL(graph + '/' + waba + '/message_templates')
-      const ativacaoHabilitada = env.get('WHATSAPP_OUTBOX_EVENTOS_ATIVO') === 'true' &&
-        env.get('WHATSAPP_OUTBOX_EVENTOS_LIBERAR_ADMIN') === 'true'
+      let ativacaoHabilitada = false
+      if (escopo.acao === 'status_ativacao' || escopo.acao === 'ativar') {
+        const service = env.get('SUPABASE_SERVICE_ROLE_KEY')
+        if (!service) return resposta({ erro: 'INDISPONIVEL' }, 503)
+        const gate = await requisitar(projeto + '/rest/v1/rpc/mensageria_outbox_piloto_disponivel', {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+          headers: { apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json' },
+          body: JSON.stringify({p_empresa: empresa, p_unidade: unidade}),
+        })
+        if (!gate.ok) return resposta({ erro: 'ATIVACAO_INDISPONIVEL' }, 503)
+        ativacaoHabilitada = (await gate.json()) === true
+      }
       if (escopo.acao === 'status_ativacao') return resposta({ habilitada: ativacaoHabilitada })
       if (escopo.acao === 'ativar' && !ativacaoHabilitada) return resposta({ erro: 'ATIVACAO_BLOQUEADA' }, 403)
       if (['submeter_versao', 'sincronizar', 'vincular', 'ativar'].includes(escopo.acao)) {
@@ -66,32 +75,7 @@ export function criarConsultaTemplates(env: Env, requisitar = fetch) {
         return resposta(resultado.data, resultado.status)
       }
       if (escopo.acao === 'submeter') {
-        if (escopo.revisado !== true || typeof escopo.nome !== 'string') {
-          return resposta({ erro: 'REVISAO_OBRIGATORIA' }, 400)
-        }
-        const modelo = montarSubmissaoModelo(escopo.nome)
-        if (!modelo) return resposta({ erro: 'MODELO_INVALIDO' }, 400)
-        const consulta = new URL(url)
-        consulta.search = new URLSearchParams({ name: modelo.name, language: modelo.language, fields: 'id,name,language,status,category,parameter_format,components' }).toString()
-        const headers = { Authorization: 'Bearer ' + token }
-        const existente = await requisitar(consulta.href, {
-          redirect: 'error', signal: AbortSignal.timeout(8000), headers,
-        })
-        if (!existente.ok) return resposta({ erro: 'CONSULTA_META_FALHOU' }, 502)
-        const encontrados = (await existente.json()).data
-        if (!Array.isArray(encontrados)) return resposta({ erro: 'CONSULTA_META_FALHOU' }, 502)
-        const mesmoNome = encontrados.find(m => m.name === modelo.name && m.language === modelo.language)
-        if (mesmoNome) return resposta({ existente: true, template: mesmoNome })
-        const criacao = await requisitar(url.href, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-          headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(modelo),
-        })
-        if (!criacao.ok) return resposta({ erro: 'META_RECUSOU_MODELO' }, 502)
-        const resultado = await criacao.json()
-        if (typeof resultado.id !== 'string' || typeof resultado.status !== 'string') {
-          return resposta({ erro: 'SUBMISSAO_INCERTA' }, 502)
-        }
-        return resposta({ template: { ...resultado, name: modelo.name, language: modelo.language } }, 201)
+        return resposta({ erro: 'VERSAO_PUBLICADA_OBRIGATORIA', detalhe: 'Selecione e revise a versao publicada no editor antes de submeter.' }, 409)
       }
       if (escopo.acao !== undefined && escopo.acao !== 'listar') return resposta({ erro: 'ACAO_INVALIDA' }, 400)
       url.searchParams.set('fields', 'id,name,language,status,category,parameter_format,components')

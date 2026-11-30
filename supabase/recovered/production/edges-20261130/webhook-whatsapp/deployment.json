@@ -1,0 +1,7 @@
+{
+  "slug": "webhook-whatsapp",
+  "version": 33,
+  "verify_jwt": false,
+  "entrypoint": "webhook-whatsapp/index.ts",
+  "bundle_sha256": "9114b46d9fb871682ba0ef3d010b4897616fb2eb7fa5b871d07c06b57147aae2"
+}
