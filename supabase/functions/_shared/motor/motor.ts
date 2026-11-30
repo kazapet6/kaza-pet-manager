@@ -76,7 +76,9 @@ function calcularDisponibilidadeInterna(entrada: EntradaDisponibilidade, dados: 
     if (!atual || compararOpcoes(opcao, atual) < 0) mapa.set(opcao.horarioApresentado, opcao)
     return mapa
   }, new Map<number, OpcaoDisponibilidade>()).values()].sort(compararOpcoes) : opcoes.sort(compararOpcoes)
-  return opcoesUnicas.length ? resultado('OK', entrada, opcoesUnicas, []) : resultado('SEM_DISPONIBILIDADE', entrada, [], ['Nenhuma jornada operacional completa pôde ser montada.'])
+  return opcoesUnicas.length ? resultado('OK', entrada, opcoesUnicas, []) : resultado('SEM_DISPONIBILIDADE', entrada, [], [entrada.responsavelUnico
+    ? 'Nenhum funcionário possui capacidade para assumir o atendimento completo.'
+    : 'Nenhuma jornada operacional completa pôde ser montada.'])
 }
 
 function candidatosDoBloco(
@@ -116,6 +118,7 @@ function avaliarHorario(
     etapas, 0, candidato, bloco, dia, pet, entrada, dados,
     { etapas: [], esperas: [] },
     (plano) => {
+      if (entrada.responsavelUnico && !plano.etapas.some(etapa => etapa.funcionarios.length)) return
       planos.push(plano)
       planos.sort((a, b) => compararPlanos(a, b, entrada))
       if (planos.length > limitePorHorario) planos.pop()
@@ -131,13 +134,20 @@ function planejarEtapas(etapas: EtapaCalculada[], indice: number, instanteDispon
   if (indice > 0 && !podeMelhorar(plano)) return
   if (indice >= etapas.length) { aceitar(plano); return }
   const etapa = etapas[indice]
+  const responsavel = entrada.responsavelUnico
+    ? plano.etapas.find(item => item.funcionarios.length)?.funcionarios[0]
+    : undefined
+  const entradaEtapa: EntradaDisponibilidade = responsavel
+    ? { ...entrada, preferenciaFuncionario: 'obrigatorio', funcionarioPreferidoId: responsavel.id }
+    : entrada
   const limiteEspera = indice === 0 ? 0 : etapa.politicaEsperaAntes === 'padrao' ? dados.configuracao.esperaNormalMinutos : etapa.politicaEsperaAntes === 'personalizada' ? etapa.esperaAntesMinutos ?? -1 : bloco.fim - instanteDisponivel
   if (limiteEspera < 0) return
   const ultimoInicio = Math.min(instanteDisponivel + limiteEspera, bloco.fim - etapa.duracaoCalculada)
   for (let inicio = instanteDisponivel; inicio <= ultimoInicio; inicio += 1) {
     const fim = inicio + etapa.duracaoCalculada
-    const alocacoes = alocacoesPossiveis(etapa, { inicio, fim }, dia, pet, entrada, dados, plano.etapas)
+    const alocacoes = alocacoesPossiveis(etapa, { inicio, fim }, dia, pet, entradaEtapa, dados, plano.etapas)
     for (const alocacao of alocacoes) {
+      if (entrada.responsavelUnico && alocacao.funcionarios.length > 1) continue
       const espera = inicio > instanteDisponivel ? [{ antesDaEtapaId: etapa.id, inicio: instanteDisponivel, fim: inicio, duracaoMinutos: inicio - instanteDisponivel, politica: etapa.politicaEsperaAntes }] : []
       const etapaPlanejada: EtapaPlanejada = { etapaId: etapa.id, servicoId: etapa.servicoId, servicoNome: etapa.servicoNome, nome: etapa.nome, inicio, fim, duracaoBaseMinutos: etapa.duracaoBaseCalculada, duracaoMinutos: etapa.duracaoCalculada, funcionarios: alocacao.funcionarios, equipamentos: alocacao.equipamentos, modificadoresAplicados: etapa.modificadoresAplicados, contribuicoesAcopladas: etapa.contribuicoesAcopladas }
       planejarEtapas(etapas, indice + 1, fim, bloco, dia, pet, entrada, dados, { etapas: [...plano.etapas, etapaPlanejada], esperas: [...plano.esperas, ...espera] }, aceitar, podeMelhorar)
@@ -170,9 +180,19 @@ function diagnosticarConfiguracaoRecursos(etapas: EtapaCalculada[], dia: number,
         const habilitado = etapa.habilitacoesNecessarias.every((habilitacao) => {
           return funcionarioHabilitado(funcionario.id, habilitacao, dados)
         })
-        return habilitado && dados.jornadas.some((item) => item.funcionarioId === funcionario.id && item.diaSemana === dia && item.ativo)
+        return habilitado
       })
-      if (!candidatos.length) problemas.add(entrada.preferenciaFuncionario === 'obrigatorio' ? `O funcionário obrigatório não está habilitado ou não possui jornada para ${etapa.servicoNome} — ${etapa.nome}.` : `Nenhum funcionário habilitado com jornada ativa para ${etapa.servicoNome} — ${etapa.nome}.`)
+      const servicoEtapa = `${etapa.servicoNome} — ${etapa.nome}`
+      const obrigatorio = entrada.preferenciaFuncionario === 'obrigatorio'
+      if (!candidatos.length) {
+        problemas.add(obrigatorio
+          ? `O funcionário escolhido não está ativo ou habilitado para ${servicoEtapa}.`
+          : `Nenhum funcionário ativo está habilitado para ${servicoEtapa}.`)
+      } else if (!candidatos.some((funcionario) => dados.jornadas.some((jornada) => jornada.funcionarioId === funcionario.id && jornada.diaSemana === dia && jornada.ativo))) {
+        problemas.add(obrigatorio
+          ? `O funcionário escolhido não possui jornada ativa nesta data para ${servicoEtapa}.`
+          : `Nenhum funcionário habilitado para ${servicoEtapa} possui jornada ativa nesta data.`)
+      }
     }
     for (const recurso of etapa.recursos.filter((item) => item.tipo === 'equipamento')) {
       const equipamento = dados.equipamentos.find((item) => item.id === recurso.equipamentoId && item.ativo)

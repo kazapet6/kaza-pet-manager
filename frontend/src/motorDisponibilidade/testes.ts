@@ -111,6 +111,25 @@ caso('AA', 'Equipamento termina no início do intervalo', () => { const d = some
 caso('AB', 'Equipamento ultrapassa fim da jornada', () => { const d = somenteEquipamento(30); d.jornadas.forEach((j) => { j.fim = 560 }); exigir(!horario(executar(d)), 'Uso após jornada foi aceito.') })
 caso('AC', 'Supervisão compartilhada com trabalho exclusivo', () => { const d = somenteEquipamento(30); d.reservasFuncionarios = d.funcionarios.map((f) => ({ id: f.id, funcionarioId: f.id, inicio: 540, fim: 570 })); exigir(Boolean(horario(executar(d))), 'Ocupação exclusiva bloqueou indevidamente a supervisão.') })
 caso('AD', 'Múltiplos equipamentos com supervisão simultânea', () => { const d = somenteEquipamento(30); d.equipamentos.push({ id: 'maq2', nome: 'Máquina 2', ativo: true, separarPorSexo: false, exigeSupervisaoHumana: true }); d.unidadesEquipamentos.push({ id: 'u3', equipamentoId: 'maq2', numero: 1, nome: 'Unidade 1', ativo: true }); d.perfisCapacidade.push({ id: 'p3', equipamentoId: 'maq2', ativo: true }); d.itensPerfisCapacidade.push({ perfilId: 'p3', porte: 'pequeno', quantidade: 1, ativo: true }); d.recursosEtapas.push({ id: 're2', servicoEtapaId: 'secar', tipo: 'equipamento', equipamentoId: 'maq2', quantidade: 1, ativo: true }); const etapa = horario(executar(d))?.etapas[0]; exigir(etapa?.equipamentos.length === 2 && etapa.equipamentos.every((e) => e.supervisores.length > 0), 'Equipamentos simultâneos não foram supervisionados.') })
+caso('O3', 'TaxiDog automático busca um plano com um responsável mesmo quando a opção mista é mais rápida', () => {
+  const dados = fixture()
+  dados.ciclosTaxidog = [ciclo('manha', 540, 660)]
+  dados.reservasFuncionarios = [
+    { id: 'ocupacao-inicio', funcionarioId: 'bruno', inicio: 540, fim: 570 },
+    { id: 'ocupacao-final', funcionarioId: 'agata', inicio: 600, fim: 605 },
+  ]
+  const base = { ...entradaTaxi(), data: '2026-12-01' }
+  const misto = calcularDisponibilidadeNoHorario(base, dados, 540)
+  exigir(Boolean(misto.opcoes.length) && funcionarioResponsavelDaOpcao(misto.opcoes[0]) === null,
+    'O cenário não reproduz o plano mais rápido com troca de funcionário.')
+  const entrada = { ...base, responsavelUnico: true }
+  const consulta = horario(calcularDisponibilidade(entrada, dados), 540)
+  const revalidacao = calcularDisponibilidadeNoHorario(entrada, dados, 540).opcoes[0]
+  exigir(consulta && funcionarioResponsavelDaOpcao(consulta) === 'agata' &&
+    funcionarioResponsavelDaOpcao(revalidacao) === 'agata' && consulta.conclusaoPrevista === 615,
+    'O ciclo perdeu um responsável elegível ou divergiu na confirmação.')
+})
+
 caso('AE', 'TaxiDog conclui antes do deadline', () => { const d = somenteEquipamento(30); d.ciclosTaxidog = [ciclo()]; exigir(horario(executar(d, entradaTaxi()), 540)?.conclusaoPrevista === 570, 'Ciclo válido foi rejeitado.') })
 caso('AF', 'TaxiDog conclui exatamente no deadline', () => { const d = somenteEquipamento(60); d.ciclosTaxidog = [ciclo()]; exigir(horario(executar(d, entradaTaxi()), 540)?.conclusaoPrevista === 600, 'Conclusão no deadline foi rejeitada.') })
 caso('AG', 'TaxiDog ultrapassa deadline em um minuto', () => { const d = somenteEquipamento(61); d.ciclosTaxidog = [ciclo()]; exigir(executar(d, entradaTaxi()).estado === 'SEM_DISPONIBILIDADE', 'Conclusão após deadline foi aceita.') })
@@ -123,6 +142,20 @@ caso('AL', 'Ciclo não aparece em dia não configurado', () => { const item = ci
 caso('AM', 'Ciclo inativo não é utilizável', () => { const item = ciclo(); item.ativo = false; exigir(ciclosAtivosNaData([item], DATA).length === 0 && executar(Object.assign(somenteEquipamento(30), { ciclosTaxidog: [item] }), entradaTaxi()).estado === 'SEM_DISPONIBILIDADE', 'Ciclo inativo foi utilizado.') })
 caso('FN1','Funcionário habilitado para Banho conta como capacidade',()=>{const d=fixture();d.habilitacoes.servicos=d.habilitacoes.servicos.filter(x=>x.funcionarioId==='agata'&&x.servicoId==='banho');exigir(Boolean(horario(executar(d))),'Funcionário habilitado não contou.')})
 caso('FN2','Funcionário não habilitado para Serviço não conta',()=>{const d=fixture();d.habilitacoes.servicos=[];exigir(executar(d).estado==='SEM_DISPONIBILIDADE','Funcionário sem habilitação contou como capacidade.')})
+caso('FN2a', 'TaxiDog informa quando o serviço não tem funcionário habilitado', () => {
+  const dados = fixture()
+  dados.ciclosTaxidog = [ciclo()]
+  dados.habilitacoes.servicos = []
+  const resultado = executar(dados, entradaTaxi())
+  exigir(resultado.motivos.some((motivo) => motivo.includes('Nenhum funcionário ativo está habilitado para Banho')), 'O TaxiDog não apresentou o motivo da rejeição.')
+})
+caso('FN2b', 'TaxiDog diferencia falta de jornada de falta de habilitação', () => {
+  const dados = fixture()
+  dados.ciclosTaxidog = [ciclo()]
+  dados.jornadas = []
+  const resultado = executar(dados, entradaTaxi())
+  exigir(resultado.motivos.some((motivo) => motivo.includes('possui jornada ativa nesta data')), 'O TaxiDog não apresentou a falta de jornada.')
+})
 caso('FN3','Dois funcionários com apenas um habilitado geram uma alocação elegível',()=>{const d=fixture();d.habilitacoes.servicos=d.habilitacoes.servicos.filter(x=>x.funcionarioId==='bruno');const o=horario(executar(d));exigir(Boolean(o)&&o!.etapas.filter(e=>e.funcionarios.length).every(e=>e.funcionarios.every(f=>f.id==='bruno')),'Motor alocou funcionário sem habilitação.')})
 caso('AN', 'TaxiDog exige ciclo', () => { const d = somenteEquipamento(30); d.ciclosTaxidog = [ciclo()]; exigir(executar(d, { ...entradaBase, modalidade: 'taxidog', cicloTaxidogId: null }).estado === 'SERVICO_INVALIDO', 'Consulta TaxiDog sem ciclo foi aceita.') })
 caso('AO', 'Ciclo inválido para o dia é rejeitado', () => { const d = somenteEquipamento(30); const item = ciclo(); item.diasSemana = [3]; d.ciclosTaxidog = [item]; exigir(executar(d, entradaTaxi()).estado === 'SEM_DISPONIBILIDADE', 'Ciclo inválido para o dia foi aceito.') })

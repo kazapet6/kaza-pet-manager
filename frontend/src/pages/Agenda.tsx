@@ -82,10 +82,13 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
     } catch { /* O detalhe permanece acessível quando o financeiro está indisponível. */ }
   }
   async function concluirNovoAgendamento(dataConfirmada: string) {
-    const atualizada = await carregar(dataConfirmada)
-    if (!atualizada) throw new Error('Agenda não atualizada após confirmação.')
     setNovoAberto(false)
+    setData(dataConfirmada)
     setSucesso('Agendamento confirmado com sucesso.')
+    setAviso(null)
+    if (await carregar(dataConfirmada) === false) {
+      setAviso('O agendamento foi gravado. Atualize a Agenda da data selecionada para vê-lo.')
+    }
   }
   async function concluirRemarcacao(dataConfirmada: string) {
     const atualizada = await carregar(dataConfirmada)

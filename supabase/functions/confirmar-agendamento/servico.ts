@@ -38,6 +38,7 @@ export async function confirmarComBackendConfiavel(
     funcionarioPreferidoId: intencao.funcionarioPreferidoId,
     tipoPlanejamento: 'normal' as const, modalidade: intencao.modalidade,
     cicloTaxidogId: intencao.cicloTaxidogId,
+    responsavelUnico: true,
   }
   const [dados, precos] = await Promise.all([
     carregarDadosDisponibilidadeComCliente(

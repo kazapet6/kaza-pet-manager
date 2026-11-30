@@ -29,6 +29,7 @@ export function construirEntradaNovoAgendamento(parametros: ParametrosNovoAgenda
     preferenciaFuncionario: parametros.funcionarioSelecionadoId ? 'obrigatorio' : 'automatico',
     funcionarioPreferidoId: parametros.funcionarioSelecionadoId || null,
     tipoPlanejamento: 'normal',
+    responsavelUnico: true,
     modalidade: parametros.modalidade,
     cicloTaxidogId: parametros.modalidade === 'taxidog' ? parametros.cicloTaxidogId : null,
   }

@@ -16,6 +16,7 @@ export type EntradaDisponibilidade = {
   data: string
   preferenciaFuncionario: PreferenciaFuncionario
   funcionarioPreferidoId?: string | null
+  responsavelUnico?: boolean
   tipoPlanejamento: 'normal'
   modalidade?: 'sem_transporte' | 'taxidog'
   cicloTaxidogId?: string | null
