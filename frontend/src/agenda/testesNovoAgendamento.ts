@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { buscarClientes, construirEntradaNovoAgendamento, criarControleConsultas, diasDoCalendario, deslocarMes, horariosDoResultado, petsDoCliente } from './novoAgendamento.ts'
+import { buscarClientes, construirEntradaNovoAgendamento, criarControleConsultas, diasDoCalendario, deslocarMes, horariosDoResultado, normalizarTelefoneAgenda, petsDoCliente } from './novoAgendamento.ts'
 import type { Cliente } from '../types/Cliente.ts'
 import type { Pet } from '../types/Pet.ts'
 import type { ResultadoDisponibilidade } from '../motorDisponibilidade/tipos.ts'
@@ -105,5 +105,16 @@ teste('NA74','TaxiDog automático e manual passam pelo mesmo filtro de responsá
 teste('NA75','data sem ciclo informa a data escolhida e permite voltar',()=>assert.ok(fonteModal.includes('Não há ciclos TaxiDog disponíveis em {dataCurta(props.data)}.')&&fonteModal.includes('<Button variant="secondary" onClick={voltar}>Voltar</Button>')))
 teste('NA76','sem TaxiDog e com TaxiDog continuam convergindo para opção do Motor',()=>assert.ok(fonteModal.includes("modalidadeConsulta === 'taxidog'")&&fonteModal.includes('selecionarOpcao(disponibilidade.opcao)')&&fonteModal.includes('selecionar={selecionarOpcao}')))
 teste('NA77','Edge recalcula e compara o responsável antes da RPC',()=>assert.ok(fonteServicoEdge.includes('funcionarioResponsavelDaOpcao(opcao)')&&fonteServicoEdge.includes('responsavel !== intencao.funcionarioResponsavelId')))
+
+teste('NA78', 'cadastro rápido compara WhatsApp nacional e internacional', () => {
+  assert.equal(normalizarTelefoneAgenda('+55 (31) 99999-9999'), normalizarTelefoneAgenda('(31) 99999-9999'))
+  assert.equal(normalizarTelefoneAgenda('(55) 99999-9999'), '55999999999')
+  assert.notEqual(normalizarTelefoneAgenda('+55 (31) 99999-9999'), normalizarTelefoneAgenda('(31) 99999-9998'))
+})
+teste('NA79', 'selecionar novamente o mesmo tutor preserva a seleção em andamento', () => {
+  const selecao = fonteModal.slice(fonteModal.indexOf('function selecionarCliente'), fonteModal.indexOf('function selecionarCliente') + 250)
+  assert.ok(selecao.indexOf('if (item.id === clienteId) return') >= 0)
+  assert.ok(selecao.indexOf('if (item.id === clienteId) return') < selecao.indexOf("setPetId('')"))
+})
 
 console.log(`${aprovados} testes de Novo Agendamento aprovados.`)

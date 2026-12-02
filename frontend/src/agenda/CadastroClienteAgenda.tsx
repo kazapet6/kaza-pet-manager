@@ -5,11 +5,7 @@ import type { Cliente } from '../types/Cliente'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Modal from '../components/ui/Modal'
-
-export function normalizarTelefoneAgenda(valor: string) {
-  const digitos = valor.replace(/\D/g, '')
-  return (digitos.length === 12 || digitos.length === 13) && digitos.startsWith('55') ? digitos.slice(2) : digitos
-}
+import { normalizarTelefoneAgenda } from './novoAgendamento'
 
 export default function CadastroClienteAgenda({ buscaInicial, onClose, onSelecionado }: {
   buscaInicial: string

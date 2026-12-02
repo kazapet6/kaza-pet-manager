@@ -87,7 +87,14 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const cicloSelecionado = ciclos.find((item) => item.id === cicloTaxidogId)
 
   function invalidarResultado() { consultas.current.invalidar(); consultaPreco.current += 1; setResultado(null); setResultadosCiclos(null); setOpcao(null); setFuncionarioResponsavelId(''); setVersoes(null); setTentativa(null); setRespostaConfirmacao(null); setErroConfirmacao(null); setPreco({ status: 'inativo' }); setValoresDigitados({}); setErro(null); setConsultando(false) }
-  function selecionarCliente(item: Cliente) { setClienteId(item.id); setBuscaCliente(item.nome); setPetId(''); setServicoIds([]); invalidarResultado() }
+  function selecionarCliente(item: Cliente) {
+    setBuscaCliente(item.nome)
+    if (item.id === clienteId) return
+    setClienteId(item.id)
+    setPetId('')
+    setServicoIds([])
+    invalidarResultado()
+  }
   function alterarServico(id: string) { setServicoIds((atuais) => atuais.includes(id) ? atuais.filter((item) => item !== id) : [...atuais, id]); setModalidade(''); setCicloTaxidogId(''); invalidarResultado() }
 
   async function consultar(dataConsulta = data, modalidadeConsulta = modalidade, cicloConsulta = cicloTaxidogId) {

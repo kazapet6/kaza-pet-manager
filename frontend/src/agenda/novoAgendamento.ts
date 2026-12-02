@@ -73,3 +73,7 @@ export function deslocarMes(ano: number, mes: number, deslocamento: number) {
 function normalizar(valor: string) {
   return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()
 }
+export function normalizarTelefoneAgenda(valor: string) {
+  const digitos = valor.replace(/\D/g, '')
+  return (digitos.length === 12 || digitos.length === 13) && digitos.startsWith('55') ? digitos.slice(2) : digitos
+}
