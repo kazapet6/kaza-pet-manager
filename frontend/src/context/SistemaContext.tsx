@@ -13,7 +13,7 @@ type SistemaContextType = {
 
   adicionarCliente: (
     cliente: Omit<Cliente, 'id' | 'criadoEm'>
-  ) => Promise<void>
+  ) => Promise<Cliente>
 
   atualizarCliente: (
     id: string,
@@ -22,7 +22,7 @@ type SistemaContextType = {
 
   adicionarPet: (
     pet: DadosPet
-  ) => Promise<void>
+  ) => Promise<Pet>
 
   atualizarPet: (
     id: string,
