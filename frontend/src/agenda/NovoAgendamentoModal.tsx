@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ContextType, type ReactNode } from 'react'
 import EditorPet from '../components/EditorPet'
+import CadastroClienteAgenda from './CadastroClienteAgenda.tsx'
 import Button from '../components/ui/Button.tsx'
 import Input from '../components/ui/Input.tsx'
 import Modal from '../components/ui/Modal.tsx'
@@ -34,6 +35,8 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const [clienteId, setClienteId] = useState('')
   const [petId, setPetId] = useState('')
   const [editandoPet, setEditandoPet] = useState(false)
+  const [cadastrandoCliente, setCadastrandoCliente] = useState(false)
+  const [cadastrandoPet, setCadastrandoPet] = useState(false)
   const [servicoIds, setServicoIds] = useState<string[]>([])
   const [data, setData] = useState('')
   const [modalidade, setModalidade] = useState<ModalidadeSelecionada>('')
@@ -232,12 +235,14 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
           <Button variant="secondary" onClick={() => setEditandoPet(true)}>Editar cadastro do pet</Button>
         </div>}
         {etapa === 3 && prevalidacao.erro && <p role="alert">{prevalidacao.erro}</p>}
+        {cadastrandoCliente && <CadastroClienteAgenda buscaInicial={buscaCliente} onClose={() => setCadastrandoCliente(false)} onSelecionado={(item, novo) => { selecionarCliente(item); setCadastrandoCliente(false); setEtapa(2); if (novo) setCadastrandoPet(true) }} />}
+        {cadastrandoPet && clienteId && <EditorPet key={`novo-${clienteId}`} clienteInicialId={clienteId} fixarCliente onClose={() => setCadastrandoPet(false)} onCreated={(novo) => { setPetId(novo.id); setServicoIds([]); invalidarResultado(); setEtapa(3) }} />}
         {editandoPet && pet && <EditorPet key={pet.id} pet={pet} fixarCliente onClose={() => { setEditandoPet(false); invalidarResultado() }} />}
         {etapa === 5 && modalidade === 'sem_transporte' && data === dataInicial && contextoInicial?.horario !== undefined && resultado && !consultando && <p role="status" className="agenda-sugestao-contexto">{resultado.estado === 'OK' && resultado.opcoes.some(item => item.horarioApresentado === contextoInicial.horario) ? 'O horário sugerido foi validado. Confira a equipe e as etapas na revisão.' : 'O horário sugerido não foi validado. Escolha uma das opções permitidas abaixo ou consulte outra data.'}</p>}
         {carregando ? <Estado titulo="Carregando dados..." texto="Preparando clientes, pets e serviços." />
           : erroCatalogo ? <Estado titulo="Não foi possível preparar o agendamento" texto={erroCatalogo} />
-            : etapa === 1 ? <EtapaCliente busca={buscaCliente} alterarBusca={(valor) => { setBuscaCliente(valor); if (cliente && valor !== cliente.nome) { setClienteId(''); setPetId(''); setServicoIds([]); invalidarResultado() } }} encontrados={clientesEncontrados} cliente={cliente} selecionar={selecionarCliente} />
-              : etapa === 2 ? <EtapaPet cliente={cliente!} pets={pets} petId={petId} selecionar={(id) => { setPetId(id); invalidarResultado() }} />
+            : etapa === 1 ? <EtapaCliente busca={buscaCliente} alterarBusca={(valor) => { setBuscaCliente(valor); if (cliente && valor !== cliente.nome) { setClienteId(''); setPetId(''); setServicoIds([]); invalidarResultado() } }} encontrados={clientesEncontrados} cliente={cliente} selecionar={selecionarCliente} cadastrar={() => setCadastrandoCliente(true)} />
+              : etapa === 2 ? <EtapaPet cliente={cliente!} pets={pets} petId={petId} selecionar={(id) => { setPetId(id); invalidarResultado() }} cadastrar={() => setCadastrandoPet(true)} />
                 : etapa === 3 ? <EtapaServicos servicos={servicos} selecionados={servicoIds} alterar={alterarServico} />
                   : etapa === 4 ? <EtapaDataFuncionario data={data} dataVisivelInicial={dataInicial} escolherData={escolherData} funcionarios={agenda.funcionarios.filter((item)=>item.ativo)} funcionarioId={funcionarioSelecionadoId} alterarFuncionario={escolherFuncionario} />
                     : etapa === 5 ? <EtapaTransporteDisponibilidade data={data} modalidade={modalidade} alterarModalidade={(valor) => { setModalidade(valor); setCicloTaxidogId(''); invalidarResultado(); void consultar(data, valor, '') }} ciclos={ciclos} resultadosCiclos={resultadosCiclos} cicloId={cicloTaxidogId} alterarCiclo={escolherCiclo} resultado={resultado} opcao={opcao} consultando={consultando} erro={erro} consultar={() => void consultar()} selecionar={selecionarOpcao} />
@@ -263,12 +268,12 @@ function ResumoLateral({ etapa, cliente, pet, servicos, modalidade, cicloNome, f
   return <aside className="novo-agendamento-resumo"><header><span>Resumo</span><strong>{pet?.nome || cliente?.nome || 'Novo atendimento'}</strong></header><ol>{itens.map((item, indice) => <li key={item.titulo} className={etapa === indice + 1 ? 'atual' : etapa > indice + 1 ? 'concluida' : ''}><i>{etapa > indice + 1 ? '✓' : indice + 1}</i><div><strong>{item.titulo}</strong><span>{item.valor || 'Não selecionado'}</span></div></li>)}</ol></aside>
 }
 
-function EtapaCliente({ busca, alterarBusca, encontrados, cliente, selecionar }: { busca: string; alterarBusca: (v: string) => void; encontrados: Cliente[]; cliente?: Cliente; selecionar: (c: Cliente) => void }) {
-  return <EtapaCabecalho numero="01" titulo="Selecione o cliente" texto="Busque pelo nome ou telefone do tutor."><div className="novo-busca-grande"><span aria-hidden="true">⌕</span><Input value={busca} placeholder="Buscar cliente por nome ou telefone..." onChange={(evento) => alterarBusca(evento.target.value)} /></div>{busca && !cliente && (encontrados.length ? <div className="novo-cliente-resultados">{encontrados.map((item) => <button type="button" key={item.id} onClick={() => selecionar(item)}><span><strong>{item.nome}</strong><small>{item.whatsapp || 'Telefone não informado'}</small></span><i>Selecionar</i></button>)}</div> : <p className="novo-agendamento-vazio">Nenhum cliente encontrado.</p>)}{cliente && <div className="novo-selecionado"><span>{inicial(cliente.nome)}</span><div><small>Cliente selecionado</small><strong>✓ {cliente.nome}</strong><p>{cliente.whatsapp || 'Telefone não informado'}</p></div></div>}</EtapaCabecalho>
+function EtapaCliente({ busca, alterarBusca, encontrados, cliente, selecionar, cadastrar }: { busca: string; alterarBusca: (v: string) => void; encontrados: Cliente[]; cliente?: Cliente; selecionar: (c: Cliente) => void; cadastrar: () => void }) {
+  return <EtapaCabecalho numero="01" titulo="Selecione o cliente" texto="Busque pelo nome ou telefone do tutor."><div style={{ marginBottom: 12 }}><Button variant="secondary" onClick={cadastrar}>＋ Cadastrar cliente</Button></div><div className="novo-busca-grande"><span aria-hidden="true">⌕</span><Input value={busca} placeholder="Buscar cliente por nome ou telefone..." onChange={(evento) => alterarBusca(evento.target.value)} /></div>{busca && !cliente && (encontrados.length ? <div className="novo-cliente-resultados">{encontrados.map((item) => <button type="button" key={item.id} onClick={() => selecionar(item)}><span><strong>{item.nome}</strong><small>{item.whatsapp || 'Telefone não informado'}</small></span><i>Selecionar</i></button>)}</div> : <p className="novo-agendamento-vazio">Nenhum cliente encontrado.</p>)}{cliente && <div className="novo-selecionado"><span>{inicial(cliente.nome)}</span><div><small>Cliente selecionado</small><strong>✓ {cliente.nome}</strong><p>{cliente.whatsapp || 'Telefone não informado'}</p></div></div>}</EtapaCabecalho>
 }
 
-function EtapaPet({ cliente, pets, petId, selecionar }: { cliente: Cliente; pets: Pet[]; petId: string; selecionar: (id: string) => void }) {
-  return <EtapaCabecalho numero="02" titulo="Qual pet será atendido?" texto={`Pets cadastrados para ${cliente.nome}.`}>{pets.length ? <div className="novo-pets-visuais">{pets.map((pet) => <button type="button" className={petId === pet.id ? 'selecionada' : ''} key={pet.id} onClick={() => selecionar(pet.id)}><span>{inicial(pet.nome)}</span><div><strong>{pet.nome}</strong><small>{rotuloEspecie(pet.especie)} · {pet.racaNome || 'Raça não informada'}</small><small>{pet.porte ? `Porte ${pet.porte}` : 'Porte não informado'}{cadastroIncompleto(pet) ? ' · Cadastro incompleto' : ''}</small></div>{petId === pet.id && <i>✓</i>}</button>)}</div> : <p className="novo-agendamento-vazio">Este cliente não possui pets cadastrados.</p>}</EtapaCabecalho>
+function EtapaPet({ cliente, pets, petId, selecionar, cadastrar }: { cliente: Cliente; pets: Pet[]; petId: string; selecionar: (id: string) => void; cadastrar: () => void }) {
+  return <EtapaCabecalho numero="02" titulo="Qual pet será atendido?" texto={`Pets cadastrados para ${cliente.nome}.`}><div style={{ marginBottom: 12 }}><Button variant="secondary" onClick={cadastrar}>＋ Cadastrar pet</Button></div>{pets.length ? <div className="novo-pets-visuais">{pets.map((pet) => <button type="button" className={petId === pet.id ? 'selecionada' : ''} key={pet.id} onClick={() => selecionar(pet.id)}><span>{inicial(pet.nome)}</span><div><strong>{pet.nome}</strong><small>{rotuloEspecie(pet.especie)} · {pet.racaNome || 'Raça não informada'}</small><small>{pet.porte ? `Porte ${pet.porte}` : 'Porte não informado'}{cadastroIncompleto(pet) ? ' · Cadastro incompleto' : ''}</small></div>{petId === pet.id && <i>✓</i>}</button>)}</div> : <p className="novo-agendamento-vazio">Este cliente não possui pets cadastrados.</p>}</EtapaCabecalho>
 }
 
 function EtapaServicos(props: { servicos: AgendaContextType['servicos']; selecionados: string[]; alterar: (id: string) => void }) {
