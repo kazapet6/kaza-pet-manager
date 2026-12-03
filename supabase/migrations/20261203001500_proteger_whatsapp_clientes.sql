@@ -47,7 +47,7 @@ begin
     select 1 from public.clientes c
     where cadastro_interno.whatsapp_chave(c.whatsapp)=v_numero and c.id is distinct from new.id
   ) then
-    if not autorizado then
+    if autorizado is not true then
       raise exception using errcode='23505',message='CLIENTE_WHATSAPP_DUPLICADO';
     end if;
     new.whatsapp_compartilhado_em:=clock_timestamp();
