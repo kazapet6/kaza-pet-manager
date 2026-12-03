@@ -160,4 +160,20 @@ teste('NA-LAYOUT02', 'barra compacta mantém botões acessíveis e adapta-se ao 
   assert.match(css, /\.novo-agendamento-principal--servicos \.novo-servicos-visuais/)
 })
 
+teste('NA-CONS01', 'cadastros exigem consentimento explícito e preservam fluxo sem autorização', () => {
+  const clientePagina = fs.readFileSync(new URL('../pages/Clientes.tsx', import.meta.url), 'utf8')
+  const campo = fs.readFileSync(new URL('../components/ConsentimentoWhatsAppCadastro.tsx', import.meta.url), 'utf8')
+  const dados = fs.readFileSync(new URL('../data/clientes.ts', import.meta.url), 'utf8')
+  for (const arquivo of [fonteCadastroRapido, clientePagina]) {
+    assert.match(arquivo, /<ConsentimentoWhatsAppCadastro value=\{consentimento\}/)
+    assert.match(arquivo, /consentimentoWhatsApp: consentimento/)
+    assert.match(arquivo, /setConsentimento\(undefined\)/)
+  }
+  assert.match(campo, /checked=\{Boolean\(value\)\}/)
+  assert.match(campo, /referencia: ''/)
+  assert.match(campo, /O tutor autorizou/)
+  assert.match(dados, /if \(cliente\.consentimentoWhatsApp\) return salvarComConsentimento/)
+  assert.match(dados, /salvar_cliente_com_consentimento_whatsapp/)
+})
+
 console.log(`${aprovados} testes de Novo Agendamento aprovados.`)
