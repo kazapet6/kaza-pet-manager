@@ -1,0 +1,64 @@
+name: Validar imagens Coolify
+
+on:
+  pull_request:
+    branches: [integracao/comercial-mensageria-hml-20261127]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+      - name: Executar regressões
+        working-directory: frontend
+        run: |
+          npm ci --include=dev
+          npm run test:motor
+          npm run test:novo-agendamento
+          npm run test:agenda
+          npm run test:pets
+          npm run test:contratos
+          npm run test:pacotes
+          npm run test:mensageria
+      - name: Construir imagens e verificar a saúde dos containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          contexto=$(mktemp -d)
+          git archive HEAD | tar -x -C "$contexto"
+          for ambiente in hml production; do
+            case "$ambiente" in
+              hml) projeto=jgtctzqieyorhvqxjbpk ;;
+              production) projeto=fdnjhnzigveoypdkdwkq ;;
+            esac
+            imagem="kaza-validacao-${ambiente}:${GITHUB_SHA}"
+            docker build --file "$contexto/Dockerfile.${ambiente}" --tag "$imagem" \
+              --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+              --build-arg "VITE_SUPABASE_URL=https://${projeto}.supabase.co" \
+              --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_synthetic_invalid_only \
+              "$contexto"
+            container=$(docker run --detach --network none "$imagem")
+            trap 'docker rm -f "$container" >/dev/null' EXIT
+            for tentativa in {1..24}; do
+              saude=$(docker inspect --format '{{.State.Health.Status}}' "$container")
+              if [[ "$saude" == healthy ]]; then break; fi
+              sleep 5
+            done
+            if [[ "$saude" != healthy ]]; then
+              docker inspect --format '{{json .State.Health}}' "$container"
+              exit 1
+            fi
+            docker exec "$container" wget -q -O /dev/null http://127.0.0.1/
+            docker rm -f "$container" >/dev/null
+            trap - EXIT
+          done
