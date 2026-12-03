@@ -45,6 +45,7 @@ export function SistemaProvider({ children }: Props) {
         setClientes(clientesCarregados)
         setPets(petsCarregados)
         setRacas(racasCarregadas)
+        setErro(null)
       }
     } catch (error) {
       if (!silencioso && ativo.current && carga === cargaAtual.current) setErro(obterMensagemErro(error))
@@ -107,18 +108,13 @@ export function SistemaProvider({ children }: Props) {
   ) {
     setErro(null)
 
-    try {
-      const clienteAtualizado = await editarCliente(id, cliente)
-      avisarAlteracao()
-      setClientes((lista) =>
-        lista.map((clienteAtual) =>
-          clienteAtual.id === id ? clienteAtualizado : clienteAtual,
-        ),
-      )
-    } catch (error) {
-      setErro(obterMensagemErro(error))
-      throw error
-    }
+    const clienteAtualizado = await editarCliente(id, cliente)
+    avisarAlteracao()
+    setClientes((lista) =>
+      lista.map((clienteAtual) =>
+        clienteAtual.id === id ? clienteAtualizado : clienteAtual,
+      ),
+    )
   }
 
   async function adicionarPet(
