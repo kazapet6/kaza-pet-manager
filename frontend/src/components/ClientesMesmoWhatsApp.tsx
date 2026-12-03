@@ -6,13 +6,14 @@ export function ClientesMesmoWhatsApp({ clientes, salvando, compartilhado, alter
   salvando: boolean
   compartilhado: boolean
   alterar: (valor: boolean) => void
-  selecionar: (cliente: Cliente) => void
+  selecionar?: (cliente: Cliente) => void
 }) {
   if (!clientes.length) return null
   return <section style={{ display: 'grid', gap: 8 }}>
     <strong role="status">Já existe cadastro com este WhatsApp.</strong>
-    {clientes.map(cliente => <Button key={cliente.id} variant="secondary" disabled={salvando}
-      onClick={() => selecionar(cliente)}>Selecionar {cliente.nome} ({cliente.id})</Button>)}
+    {clientes.map(cliente => selecionar ? <Button key={cliente.id} variant="secondary" disabled={salvando}
+      onClick={() => selecionar(cliente)}>Selecionar {cliente.nome} ({cliente.id})</Button> :
+      <span key={cliente.id}>{cliente.nome} ({cliente.id})</span>)}
     <label>
       <input type="checkbox" checked={compartilhado} disabled={salvando}
         onChange={evento => alterar(evento.target.checked)} />
