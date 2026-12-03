@@ -13,7 +13,7 @@ Desde o registro da migration, a consulta encontrou três comprovantes normais e
 ## Validação realizada
 
 - Chrome desktop (1440 × 900) e tablet emulado com toque (820 × 1180) passaram com os componentes reais e persistência simulada, sem rede externa. O teste cobriu cliente novo, abertura e vínculo automáticos do pet, avanço aos serviços, pet para tutor existente, WhatsApp equivalente, dois submits com uma única gravação e ausência de overflow horizontal.
-- Passaram 79 testes de Novo Agendamento e seis de submissão de pet. O Motor oficial e a confirmação Edge têm regressões locais. A criação completa de um agendamento com persistência no Supabase de homologação e o teste em tablet físico permanecem pendentes.
+- Build com configuração sintética aprovado. As 35 suítes automatizadas passaram, incluindo 79 testes de Novo Agendamento e seis de submissão de pet. O Motor oficial e a confirmação Edge têm regressões locais. A criação completa de um agendamento com persistência no Supabase de homologação e o teste em tablet físico permanecem pendentes.
 
 ## Publicação na Hostinger e rollback
 
