@@ -131,4 +131,13 @@ teste('NA80', 'busca mostra cadastros recentes, código e telefone com DDI', () 
 const catalogo = Array.from({ length: 1001 }, (_, i) => i)
 const paginas = await paginarCatalogo(async (inicio, fim) => ({ data: catalogo.slice(inicio, fim + 1), error: null }))
 teste('NA81', 'catálogo mantém clientes além do limite de uma resposta', () => assert.deepEqual(paginas, catalogo))
+
+const fonteCadastroRapido = fs.readFileSync(new URL('./CadastroClienteAgenda.tsx', import.meta.url), 'utf8')
+const fonteVendaAgenda = fs.readFileSync(new URL('../contratos/Contratos.tsx', import.meta.url), 'utf8')
+teste('NA-CAD01', 'cadastro rápido reaproveita cliente e evita duplicidade', () => { assert.match(fonteCadastroRapido, /c\.id !== clienteEmEdicao\?\.id/); assert.match(fonteCadastroRapido, /await adicionarCliente\(dados\)/); assert.match(fonteCadastroRapido, /await atualizarCliente\(clienteEmEdicao\.id, dados\)/) })
+teste('NA-CAD02', 'edição de tutor mantém pet e serviços do rascunho', () => { const trecho = fonteModal.slice(fonteModal.indexOf('{editandoCliente && cliente'), fonteModal.indexOf('{cadastrandoCliente &&')); assert.match(trecho, /setBuscaCliente\(item\.nome\)/); assert.doesNotMatch(trecho, /selecionarCliente\(|setPetId\(|setServicoIds\(/) })
+teste('NA-CAD03', 'edição de pet invalida cálculo somente após salvar', () => { assert.match(fonteModal, /onSaved=\{invalidarResultado\}/); assert.match(fonteModal, /setEditandoPet\(true\)/) })
+teste('NA-VEN01', 'venda inicia com cliente e pet selecionados e reutiliza RPC de venda', () => { assert.match(fonteModal, /<VendaAgenda clienteId=\{cliente\.id\} petId=\{pet\.id\}/); assert.match(fonteVendaAgenda, /useState\(selecaoInicial \? 2 : 1\)/); assert.match(fonteVendaAgenda, /await venderContrato\(/); assert.match(fonteVendaAgenda, /pet\.clienteId !== clienteId/) })
+teste('NA-VEN02', 'venda protege contra repetição e separa materialização pendente', () => { assert.match(fonteVendaAgenda, /gravacaoEmAndamento\.current \|\| materializacaoPendente/); assert.match(fonteVendaAgenda, /chaveIdempotencia: chave/); assert.match(fonteModal, /pendente \? 'contrato_pendente' : 'contrato'/); assert.match(fonteAgenda, /Contrato registrado, mas a agenda não foi atualizada/) })
+
 console.log(`${aprovados} testes de Novo Agendamento aprovados.`)
