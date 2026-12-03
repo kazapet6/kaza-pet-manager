@@ -27,7 +27,10 @@ export default function CadastroClienteAgenda({ buscaInicial, clienteEmEdicao, o
   const [compartilhado, setCompartilhado] = useState(false)
   const trava = useRef(false)
   const telefone = normalizarTelefoneAgenda(whatsapp)
-  const duplicados = telefone.length >= 10 ? clientes.filter(c => c.id !== clienteEmEdicao?.id && normalizarTelefoneAgenda(c.whatsapp || '') === telefone) : []
+  const telefoneAlterado = !clienteEmEdicao || normalizarTelefoneAgenda(clienteEmEdicao.whatsapp || '') !== telefone
+  const duplicados = telefoneAlterado && telefone.length >= 10
+    ? clientes.filter(c => c.id !== clienteEmEdicao?.id && normalizarTelefoneAgenda(c.whatsapp || '') === telefone)
+    : []
 
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()

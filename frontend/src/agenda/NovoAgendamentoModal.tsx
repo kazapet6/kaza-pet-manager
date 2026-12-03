@@ -256,7 +256,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
           <Button variant="secondary" onClick={() => setEditandoPet(true)}>Editar cadastro do pet</Button>
         </div>}
         {etapa === 3 && prevalidacao.erro && <p role="alert">{prevalidacao.erro}</p>}
-        {editandoCliente && cliente && <CadastroClienteAgenda key={cliente.id} buscaInicial={cliente.nome} clienteEmEdicao={cliente} onClose={() => setEditandoCliente(false)} onSelecionado={(item) => { setBuscaCliente(item.nome); setEditandoCliente(false); invalidarResultado() }} />}
+        {editandoCliente && cliente && <CadastroClienteAgenda key={cliente.id} buscaInicial={cliente.nome} clienteEmEdicao={cliente} onClose={() => setEditandoCliente(false)} onSelecionado={(item) => { setBuscaCliente(item.nome); setEditandoCliente(false) }} />}
         {cadastrandoCliente && <CadastroClienteAgenda buscaInicial={buscaCliente} onClose={() => setCadastrandoCliente(false)} onSelecionado={(item, novo) => { selecionarCliente(item); setCadastrandoCliente(false); setEtapa(2); if (novo) setCadastrandoPet(true) }} />}
         {cadastrandoPet && clienteId && <EditorPet key={`novo-${clienteId}`} clienteInicialId={clienteId} fixarCliente onClose={() => setCadastrandoPet(false)} onCreated={(novo) => { setPetId(novo.id); setServicoIds([]); invalidarResultado(); setEtapa(3) }} />}
         {editandoPet && pet && <EditorPet key={pet.id} pet={pet} fixarCliente onClose={() => setEditandoPet(false)} onSaved={invalidarResultado} />}
