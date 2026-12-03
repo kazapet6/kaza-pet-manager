@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --include=dev
@@ -15,7 +15,7 @@ ARG VITE_MENSAGERIA_PRODUCAO_UNIDADE
 ENV VITE_WHATSAPP_HML_ENABLED=false VITE_WHATSAPP_HML_INTEGRADO=false VITE_MENSAGERIA_HML_PUBLICAR_UI_ENABLED=false VITE_MENSAGERIA_STUDIO_ENABLED=false
 RUN node scripts/verificar-build-producao.mjs && npm run build
 
-FROM nginx:alpine
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 COPY deploy/comercial.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist/ /usr/share/nginx/html/
 EXPOSE 80
