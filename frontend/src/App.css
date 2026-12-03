@@ -2364,3 +2364,61 @@ img {
   .sidebar .nav-item { flex: 0 0 auto; width: auto; }
   .sidebar-footer { display: none; }
 }
+
+
+/* Agenda: barra de contexto compacta aprovada, exclusiva da etapa de serviços. */
+.novo-agendamento-principal--servicos { padding: 14px 18px 0; container-type: inline-size; }
+.novo-agendamento-principal--servicos > .agenda-sugestao-contexto {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 14px;
+  padding: 7px 12px; border-radius: 10px; color: var(--sidebar); background: #edf3ed;
+}
+.novo-agendamento-principal--servicos > .agenda-sugestao-contexto svg { flex: 0 0 18px; }
+.novo-barra-servicos {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 12px; border: 1px solid #cad8c9; border-radius: 15px;
+  background: #f0f4ee; color: var(--sidebar);
+}
+.novo-barra-servicos-identidade { display: flex; align-items: center; gap: 12px; flex: 1 1 260px; min-width: 0; }
+.novo-barra-servicos-pessoa { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.novo-barra-servicos-pessoa svg { flex: 0 0 22px; color: #1c6039; }
+.novo-barra-servicos-pessoa > div { display: grid; gap: 2px; min-width: 0; }
+.novo-barra-servicos-pessoa small { font-size: .72rem; font-weight: 500; color: var(--sidebar); }
+.novo-barra-servicos-pessoa strong { font-size: .85rem; line-height: 1.25; overflow-wrap: anywhere; color: var(--color-text); }
+.novo-barra-servicos-pet { border-left: 1px solid #ccd7ca; padding-left: 12px; flex: 0 1 112px; }
+.novo-barra-servicos-acoes { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; }
+.novo-barra-servicos-acoes button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: auto; min-height: 42px; padding: 8px 10px; background: #fcfdfa;
+  border: 1px solid #ccd4c9; border-radius: 11px; color: var(--sidebar);
+  font: inherit; font-size: .78rem; font-weight: 700; line-height: 1.3; cursor: pointer;
+}
+.novo-barra-servicos-acoes button svg { flex: 0 0 18px; width: 18px; height: 18px; }
+.novo-barra-servicos-acoes button:hover { background: #e8f0e6; }
+.novo-barra-servicos-acoes button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.novo-barra-servicos-acoes .novo-barra-servicos-venda { max-width: 172px; color: #fff; background: #194d32; border-color: #194d32; text-align: left; }
+.novo-barra-servicos-acoes .novo-barra-servicos-venda:hover { background: #123e27; }
+.novo-agendamento-principal--servicos .novo-agendamento-conteudo { min-height: 0; padding: 21px 4px 20px; gap: 14px; }
+.novo-agendamento-principal--servicos .novo-agendamento-conteudo > header { margin: 0; }
+.novo-agendamento-principal--servicos .novo-agendamento-conteudo > header h3 { font-size: clamp(1.35rem, 2.2vw, 1.7rem); }
+.novo-agendamento-principal--servicos .novo-servicos-visuais label {
+  grid-template-columns: auto 32px minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: 8px; row-gap: 8px; align-content: start; min-height: 122px;
+}
+.novo-agendamento-principal--servicos .novo-servicos-visuais label > input { grid-column: 1; grid-row: 2; align-self: center; }
+.novo-agendamento-principal--servicos .novo-servicos-visuais .novo-servico-titulo { grid-column: 2 / -1; grid-row: 1; padding-left: 12px; }
+.novo-agendamento-principal--servicos .novo-servicos-visuais label > span { grid-column: 2; grid-row: 2; align-self: start; width: 32px; height: 32px; }
+.novo-agendamento-principal--servicos .novo-servicos-visuais .novo-servico-inclusos { grid-column: 3; grid-row: 2; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+@container (min-width: 740px) {
+  .novo-barra-servicos { flex-wrap: nowrap; }
+  .novo-barra-servicos-acoes { flex-wrap: nowrap; }
+  .novo-agendamento-principal--servicos .novo-servicos-visuais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 739px) {
+  .novo-barra-servicos-acoes { flex: 1 1 100%; }
+}
+@container (max-width: 440px) {
+  .novo-barra-servicos { padding: 10px; gap: 9px; }
+  .novo-barra-servicos-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .novo-barra-servicos-acoes .novo-barra-servicos-venda { grid-column: 1 / -1; max-width: none; justify-self: start; }
+  .novo-agendamento-principal--servicos .novo-agendamento-conteudo { padding-top: 16px; }
+}
