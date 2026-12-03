@@ -8,8 +8,10 @@ import { SistemaContext } from '../context/SistemaContext'
 import { criarTravaSubmissaoPet } from '../data/submissaoPet.ts'
 import type { EspeciePet, PelagemPet, Pet, PortePet, SexoPet, TemperamentoPet } from '../types/Pet'
 
-export default function EditorPet({ pet, fixarCliente = false, onClose, onSaved }: {
+export default function EditorPet({ pet, clienteInicialId, fixarCliente = false, onClose, onSaved, onCreated }: {
   pet?: Pet
+  clienteInicialId?: string
+  onCreated?: (pet: Pet) => void
   fixarCliente?: boolean
   onClose: () => void
   onSaved?: () => void
@@ -18,7 +20,7 @@ export default function EditorPet({ pet, fixarCliente = false, onClose, onSaved 
   const [salvando, setSalvando] = useState(false)
   const travaSubmissao = useRef(criarTravaSubmissaoPet())
 
-  const [clienteId, setClienteId] = useState(pet?.clienteId ?? '')
+  const [clienteId, setClienteId] = useState(pet?.clienteId ?? clienteInicialId ?? '')
   const [nome, setNome] = useState(pet?.nome ?? '')
   const [especie, setEspecie] = useState<EspeciePet | ''>(pet?.especie ?? '')
   const [racaId, setRacaId] = useState(pet?.racaId ?? '')
@@ -84,9 +86,10 @@ export default function EditorPet({ pet, fixarCliente = false, onClose, onSaved 
     try {
       const resultado = await travaSubmissao.current.executar(async () => {
         if (pet) await atualizarPet(pet.id, dadosPet)
-        else await adicionarPet(dadosPet)
+        else return await adicionarPet(dadosPet)
       })
       if (!resultado.executado) return
+      if (resultado.valor) onCreated?.(resultado.valor)
       onSaved?.()
       onClose()
     } catch (error) {

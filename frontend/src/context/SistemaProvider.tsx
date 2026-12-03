@@ -68,8 +68,9 @@ export function SistemaProvider({ children }: Props) {
     try {
       const novoCliente = await inserirCliente(cliente)
       setClientes((lista) => [...lista, novoCliente])
+      return novoCliente
     } catch (error) {
-      setErro(obterMensagemErro(error))
+      // O formulário que iniciou a inclusão apresenta o erro e preserva o rascunho.
       throw error
     }
   }
@@ -101,8 +102,9 @@ export function SistemaProvider({ children }: Props) {
     try {
       const novoPet = await inserirPet(pet)
       setPets((lista) => [...lista, novoPet])
+      return novoPet
     } catch (error) {
-      setErro(obterMensagemErro(error))
+      // O formulário que iniciou a inclusão apresenta o erro e preserva o rascunho.
       throw error
     }
   }
