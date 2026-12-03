@@ -314,6 +314,36 @@ function Estado({
   );
 }
 
+export function VendaAgenda({ clienteId, petId, dataInicial, onClose, onConcluido }: {
+  clienteId: string; petId: string; dataInicial: string;
+  onClose: () => void;
+  onConcluido: (data: string, pendente: boolean) => void;
+}) {
+  const { clientes, pets } = useContext(SistemaContext);
+  const [pacotes, setPacotes] = useState<Pacote[] | null>(null);
+  const [erro, setErro] = useState("");
+  const [tentativa, setTentativa] = useState(0);
+  const vendaRegistrada = useRef<string | null>(null);
+  useEffect(() => {
+    let ativo = true;
+    setErro("");
+    void listarPacotes().then(p => { if (ativo) setPacotes(p); })
+      .catch(() => { if (ativo) setErro("Não foi possível carregar os pacotes."); });
+    return () => { ativo = false; };
+  }, [tentativa]);
+  if (!pacotes) return <Modal aberto titulo="Vender contrato" onClose={onClose}>
+    <p role={erro ? "alert" : "status"}>{erro || "Carregando os pacotes disponíveis…"}</p>
+    {erro && <Button onClick={() => setTentativa(n => n + 1)}>Tentar novamente</Button>}
+    <Button variant="secondary" onClick={onClose}>Voltar ao agendamento</Button>
+  </Modal>;
+  return <Venda clientes={clientes} pets={pets} pacotes={pacotes}
+    selecaoInicial={{ clienteId, petId, data: dataInicial }}
+    onClose={() => vendaRegistrada.current ? onConcluido(vendaRegistrada.current, true) : onClose()}
+    onCreated={c => onConcluido(c.dataAncora, false)}
+    onPending={(_mensagem, data) => { vendaRegistrada.current = data || dataInicial; }}
+  />;
+}
+
 function Venda({
   clientes,
   pets,
@@ -321,18 +351,20 @@ function Venda({
   onClose,
   onCreated,
   onPending,
+  selecaoInicial,
 }: {
   clientes: { id: string; nome: string }[];
   pets: Pet[];
   pacotes: Pacote[];
   onClose: () => void;
   onCreated: (c: ContratoResumo) => void;
-  onPending: (mensagem: string) => void;
+  onPending: (mensagem: string, data?: string) => void;
+  selecaoInicial?: { clienteId: string; petId: string; data: string };
 }) {
   const agenda=useContext(AgendaContext);
-  const [etapa, setEtapa] = useState(1),
-    [clienteId, setClienteId] = useState(""),
-    [petId, setPetId] = useState(""),
+  const [etapa, setEtapa] = useState(selecaoInicial ? 2 : 1),
+    [clienteId, setClienteId] = useState(selecaoInicial?.clienteId ?? ""),
+    [petId, setPetId] = useState(selecaoInicial?.petId ?? ""),
     [pacote, setPacote] = useState<Pacote | null>(null),
     [sim, setSim] = useState<SimulacaoPacote | null>(null),
     [busca, setBusca] = useState(""),
@@ -341,7 +373,7 @@ function Venda({
     [ajustar, setAjustar] = useState(false),
     [motivo, setMotivo] = useState(""),
     [hora, setHora] = useState(""),
-    [ancora, setAncora] = useState(""),
+    [ancora, setAncora] = useState(selecaoInicial?.data ?? ""),
     [transporte, setTransporte] =
       useState<ModalidadeTransporteContrato | "">(""),
     [cicloTaxidogId,setCicloTaxidogId]=useState(""),
@@ -478,7 +510,7 @@ function Venda({
           ? "Pacote criado, mas os atendimentos precisam de atenção."
           : "Pacote criado. Os atendimentos ainda estão sendo preparados.";
         setMaterializacaoPendente({contrato:r.contrato,contratoId:r.contratoId,cicloId:r.cicloId,estado:r.materializacaoEstado,mensagem});
-        onPending(mensagem);
+        onPending(mensagem, ancora);
       } else {
         setErro(r.mensagem);
         setErroCadastro(r.codigo === "CADASTRO_PET_INCOMPLETO");
@@ -498,26 +530,27 @@ function Venda({
       const resposta=await materializarCicloContrato(materializacaoPendente.cicloId);
       if(resposta.status==="materializado"){
         if(materializacaoPendente.contrato)onCreated(materializacaoPendente.contrato);
-        else{onPending("Os atendimentos do pacote foram preparados com sucesso.");onClose()}
+        else{onPending("Os atendimentos do pacote foram preparados com sucesso.", ancora);onClose()}
       }else{
         const estado=resposta.status==="materializando"?"materializando":"erro";
         const mensagem=estado==="materializando"
           ? "Os atendimentos deste pacote já estão sendo preparados."
           : "Pacote criado, mas os atendimentos precisam de atenção.";
         setMaterializacaoPendente(atual=>atual?{...atual,estado,mensagem}:atual);
-        onPending(mensagem);
+        onPending(mensagem, ancora);
       }
-    }catch{const mensagem="Pacote criado, mas não foi possível retomar a preparação dos atendimentos agora.";setMaterializacaoPendente(atual=>atual?{...atual,estado:"erro",mensagem}:atual);onPending(mensagem)}
+    }catch{const mensagem="Pacote criado, mas não foi possível retomar a preparação dos atendimentos agora.";setMaterializacaoPendente(atual=>atual?{...atual,estado:"erro",mensagem}:atual);onPending(mensagem, ancora)}
     finally{setSalvando(false)}
   }
   return (
     <Modal
       aberto
       titulo="Vender pacote"
-      onClose={onClose}
+      onClose={() => { if (!salvando) onClose(); }}
       maxWidth="1180px"
       className="ux-modal venda-modal"
     >
+      {selecaoInicial && <p role="status"><strong>{cliente?.nome} · {pet?.nome}</strong> — venda vinculada ao pet escolhido no agendamento.</p>}
       <div className="ux-stepper">
         {["Cliente e pet", "Pacote e valor", "Agenda e revisão"].map((x, i) => (
           <div
@@ -872,15 +905,15 @@ function Venda({
       {materializacaoPendente&&<div className="contrato-aviso"><strong>{materializacaoPendente.estado==="erro"?"Pacote criado · requer atenção":materializacaoPendente.estado==="materializando"?"Materializando atendimentos":"Materialização pendente"}</strong><span>{materializacaoPendente.mensagem}</span>{materializacaoPendente.estado!=="materializando"&&<button type="button" disabled={salvando||!materializacaoPendente.cicloId} onClick={()=>void tentarMaterializacaoNovamente()}>{salvando?"Tentando…":"Tentar preparar atendimentos novamente"}</button>}</div>}
       <div className="ux-modal-footer">
         <div>
-          {etapa > 1 && (
+          {etapa > (selecaoInicial ? 2 : 1) && !materializacaoPendente && (
             <Button variant="secondary" disabled={calculando || salvando} onClick={() => setEtapa(etapa - 1)}>
               Voltar
             </Button>
           )}
         </div>
         <div>
-          <Button variant="secondary" onClick={onClose}>
-            Cancelar
+          <Button variant="secondary" disabled={salvando} onClick={onClose}>
+            {materializacaoPendente ? "Fechar" : selecaoInicial ? "Voltar ao agendamento" : "Cancelar"}
           </Button>
           {etapa < 3 ? (
             <Button disabled={etapa === 1 && !pet} onClick={avancar}>Continuar</Button>
