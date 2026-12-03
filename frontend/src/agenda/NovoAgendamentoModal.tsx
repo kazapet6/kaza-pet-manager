@@ -241,9 +241,10 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   return <Modal aberto={aberto} titulo={<span className="novo-agendamento-titulo"><strong>Novo agendamento</strong><small>Crie um novo atendimento</small></span>} onClose={confirmando ? () => undefined : onClose} maxWidth="min(92vw, 1180px)" className="novo-agendamento-modal">
     <div className="novo-agendamento">
       <ResumoLateral etapa={etapa} cliente={cliente} pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} modalidade={modalidade} cicloNome={ciclos.find((item) => item.id === cicloTaxidogId)?.nome} funcionarioNome={agenda.funcionarios.find((item)=>item.id===funcionarioResponsavelId)?.nome} funcionarioAutomatico={!funcionarioSelecionadoId} data={data} opcao={opcao} />
-      <main className="novo-agendamento-principal">
-        {contextoInicial && <p className="agenda-sugestao-contexto">Sugestão: {dataCurta(dataInicial)}{contextoInicial.horario !== undefined ? ` às ${horario(contextoInicial.horario)}` : ''}{contextoInicial.funcionarioNome ? ` · referência visual de ${contextoInicial.funcionarioNome}` : ''}. Escolha explicitamente a data e o funcionário antes de consultar a disponibilidade.</p>}
-        {etapa <= 3 && cliente && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+      <main className={`novo-agendamento-principal${etapa === 3 ? ' novo-agendamento-principal--servicos' : ''}`}>
+        {contextoInicial && <p className="agenda-sugestao-contexto">{etapa === 3 && <IconeBarraAgenda tipo="calendario" />}Sugestão: {dataCurta(dataInicial)}{contextoInicial.horario !== undefined ? ` às ${horario(contextoInicial.horario)}` : ''}{contextoInicial.funcionarioNome ? ` · referência visual de ${contextoInicial.funcionarioNome}` : ''}. Escolha explicitamente a data e o funcionário antes de consultar a disponibilidade.</p>}
+        {etapa === 3 && cliente && pet && <BarraServicosAgenda cliente={cliente} pet={pet} editarCliente={() => setEditandoCliente(true)} editarPet={() => setEditandoPet(true)} venderContrato={() => setVendendoContrato(true)} />}
+        {etapa < 3 && cliente && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <Button variant="secondary" onClick={() => setEditandoCliente(true)}>Editar cliente</Button>
           {etapa >= 2 && pet && <Button variant="secondary" onClick={() => setEditandoPet(true)}>Editar pet</Button>}
         </div>}
@@ -265,7 +266,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
           : erroCatalogo ? <Estado titulo="Não foi possível preparar o agendamento" texto={erroCatalogo} />
             : etapa === 1 ? <EtapaCliente busca={buscaCliente} alterarBusca={(valor) => { setBuscaCliente(valor); if (cliente && valor !== cliente.nome) { setClienteId(''); setPetId(''); setServicoIds([]); invalidarResultado() } }} encontrados={clientesEncontrados} cliente={cliente} selecionar={selecionarCliente} cadastrar={() => setCadastrandoCliente(true)} />
               : etapa === 2 ? <EtapaPet cliente={cliente!} pets={pets} petId={petId} selecionar={(id) => { setPetId(id); invalidarResultado() }} cadastrar={() => setCadastrandoPet(true)} />
-                : etapa === 3 ? <EtapaServicos servicos={servicos} selecionados={servicoIds} alterar={alterarServico} venderContrato={() => setVendendoContrato(true)} />
+                : etapa === 3 ? <EtapaServicos servicos={servicos} selecionados={servicoIds} alterar={alterarServico} />
                   : etapa === 4 ? <EtapaDataFuncionario data={data} dataVisivelInicial={dataInicial} escolherData={escolherData} funcionarios={agenda.funcionarios.filter((item)=>item.ativo)} funcionarioId={funcionarioSelecionadoId} alterarFuncionario={escolherFuncionario} />
                     : etapa === 5 ? <EtapaTransporteDisponibilidade data={data} modalidade={modalidade} alterarModalidade={(valor) => { setModalidade(valor); setCicloTaxidogId(''); invalidarResultado(); void consultar(data, valor, '') }} ciclos={ciclos} resultadosCiclos={resultadosCiclos} cicloId={cicloTaxidogId} alterarCiclo={escolherCiclo} resultado={resultado} opcao={opcao} consultando={consultando} erro={erro} consultar={() => void consultar()} selecionar={selecionarOpcao} />
                       : opcao && cliente && pet ? <EtapaRevisao cliente={cliente} pet={pet} funcionarioNome={agenda.funcionarios.find((item)=>item.id===funcionarioResponsavelId)?.nome ?? 'Não identificado'} data={data} modalidade={modalidade} cicloNome={cicloSelecionado?.nome} opcao={opcao} preco={preco} valoresDigitados={valoresDigitados} editarValor={(id, valor) => setValoresDigitados(atuais => ({ ...atuais, [id]: valor }))} formaPrevista={formaPrevista} editarFormaPrevista={setFormaPrevista} confirmarEmAndamento={confirmando} tentarPreco={() => void calcularValorRevisao(opcao)} /> : <Estado titulo="Opção desatualizada" texto="Volte e consulte novamente a disponibilidade." />}
@@ -298,8 +299,32 @@ function EtapaPet({ cliente, pets, petId, selecionar, cadastrar }: { cliente: Cl
   return <EtapaCabecalho numero="02" titulo="Qual pet será atendido?" texto={`Pets cadastrados para ${cliente.nome}.`}><div style={{ marginBottom: 12 }}><Button variant="secondary" onClick={cadastrar}>＋ Cadastrar pet</Button></div>{pets.length ? <div className="novo-pets-visuais">{pets.map((pet) => <button type="button" className={petId === pet.id ? 'selecionada' : ''} key={pet.id} onClick={() => selecionar(pet.id)}><span>{inicial(pet.nome)}</span><div><strong>{pet.nome}</strong><small>{rotuloEspecie(pet.especie)} · {pet.racaNome || 'Raça não informada'}</small><small>{pet.porte ? `Porte ${pet.porte}` : 'Porte não informado'}{cadastroIncompleto(pet) ? ' · Cadastro incompleto' : ''}</small></div>{petId === pet.id && <i>✓</i>}</button>)}</div> : <p className="novo-agendamento-vazio">Este cliente não possui pets cadastrados.</p>}</EtapaCabecalho>
 }
 
-function EtapaServicos(props: { servicos: AgendaContextType['servicos']; selecionados: string[]; alterar: (id: string) => void; venderContrato: () => void }) {
-  return <EtapaCabecalho numero="03" titulo="Selecione os serviços" texto="Escolha serviços avulsos ou venda um contrato para o pet selecionado."><div style={{ display: 'grid', gap: 6, marginBottom: 16 }}><Button onClick={props.venderContrato}>＋ Vender contrato / pacote</Button><small>O contrato cria os atendimentos do pacote. Não é necessário confirmar um atendimento avulso.</small></div><div className="novo-servicos-visuais">{props.servicos.map((servico) => <label className={props.selecionados.includes(servico.id) ? 'selecionada' : ''} key={servico.id}><input type="checkbox" checked={props.selecionados.includes(servico.id)} onChange={() => props.alterar(servico.id)} /><span aria-hidden="true">✦</span><div><strong>{servico.nome}</strong><small>Preço-base: {moeda(servico.precoBase)}</small>{Boolean(servico.procedimentosInclusos?.length) && <small>Inclusos sem cobrança adicional: {servico.procedimentosInclusos!.map(c => ROTULOS_PROCEDIMENTOS[c]).join(', ')}</small>}</div></label>)}</div></EtapaCabecalho>
+function IconeBarraAgenda({ tipo }: { tipo: 'cliente' | 'pet' | 'editar' | 'pacote' | 'calendario' }) {
+  return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    {tipo === 'cliente' ? <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2z" /></> :
+      tipo === 'pet' ? <g fill="currentColor" stroke="none"><ellipse cx="5" cy="10" rx="2.5" ry="3.5" transform="rotate(-25 5 10)" /><ellipse cx="10" cy="5" rx="2.5" ry="3.5" /><ellipse cx="16" cy="6" rx="2.5" ry="3.5" transform="rotate(15 16 6)" /><ellipse cx="20" cy="11" rx="2.5" ry="3.5" transform="rotate(25 20 11)" /><path d="M12 11c-3 0-4 3-6 5-3 4 1 6 4 4 2-1 2-1 4 0 3 2 7 0 4-4-2-2-3-5-6-5z" /></g> :
+      tipo === 'editar' ? <><path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14z" /></> :
+      tipo === 'pacote' ? <><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5" /></> :
+      <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></>}
+  </svg>
+}
+
+function BarraServicosAgenda({ cliente, pet, editarCliente, editarPet, venderContrato }: { cliente: Cliente; pet: Pet; editarCliente: () => void; editarPet: () => void; venderContrato: () => void }) {
+  return <div className="novo-barra-servicos">
+    <div className="novo-barra-servicos-identidade">
+      <div className="novo-barra-servicos-pessoa"><IconeBarraAgenda tipo="cliente" /><div><small>Cliente</small><strong title={cliente.nome}>{cliente.nome}</strong></div></div>
+      <div className="novo-barra-servicos-pessoa novo-barra-servicos-pet"><IconeBarraAgenda tipo="pet" /><div><small>Pet</small><strong title={pet.nome}>{pet.nome}</strong></div></div>
+    </div>
+    <div className="novo-barra-servicos-acoes">
+      <button type="button" onClick={editarCliente}><IconeBarraAgenda tipo="editar" /><span>Editar cliente</span></button>
+      <button type="button" onClick={editarPet}><IconeBarraAgenda tipo="pet" /><span>Editar pet</span></button>
+      <button type="button" className="novo-barra-servicos-venda" onClick={venderContrato}><IconeBarraAgenda tipo="pacote" /><span>Vender contrato / pacote</span></button>
+    </div>
+  </div>
+}
+
+function EtapaServicos(props: { servicos: AgendaContextType['servicos']; selecionados: string[]; alterar: (id: string) => void }) {
+  return <EtapaCabecalho numero="03" titulo="Selecione os serviços" texto="Escolha serviços avulsos ou venda um contrato para o pet selecionado."><div className="novo-servicos-visuais">{props.servicos.map((servico) => <label className={props.selecionados.includes(servico.id) ? 'selecionada' : ''} key={servico.id}><input type="checkbox" checked={props.selecionados.includes(servico.id)} onChange={() => props.alterar(servico.id)} /><div className="novo-servico-titulo"><strong title={servico.nome}>{servico.nome}</strong><small>Preço-base: {moeda(servico.precoBase)}</small></div><span aria-hidden="true">✦</span>{Boolean(servico.procedimentosInclusos?.length) && <small className="novo-servico-inclusos">Inclusos sem cobrança adicional: {servico.procedimentosInclusos!.map(c => ROTULOS_PROCEDIMENTOS[c]).join(', ')}</small>}</label>)}</div></EtapaCabecalho>
 }
 
 function EtapaDataFuncionario(props: { data: string; dataVisivelInicial: string; escolherData: (v: string) => void; funcionarios: AgendaContextType['funcionarios']; funcionarioId: string; alterarFuncionario: (id: string) => void }) {
