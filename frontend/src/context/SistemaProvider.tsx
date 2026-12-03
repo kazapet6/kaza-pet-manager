@@ -22,12 +22,17 @@ export function SistemaProvider({ children }: Props) {
   const [erro, setErro] = useState<string | null>(null)
   const ativo = useRef(false)
   const cargaAtual = useRef(0)
+  const versaoLocal = useRef(0)
+  const canal = useRef<BroadcastChannel | null>(null)
 
-  const recarregarDados = useCallback(async () => {
+  const recarregarDados = useCallback(async (silencioso = false) => {
     if (!ativo.current) throw new Error('A sessão operacional foi encerrada.')
     const carga = ++cargaAtual.current
-    setCarregando(true)
-    setErro(null)
+    const versao = versaoLocal.current
+    if (!silencioso) {
+      setCarregando(true)
+      setErro(null)
+    }
 
     try {
       const [clientesCarregados, petsCarregados, racasCarregadas] = await Promise.all([
@@ -36,13 +41,13 @@ export function SistemaProvider({ children }: Props) {
         listarRacas(),
       ])
 
-      if (ativo.current && carga === cargaAtual.current) {
+      if (ativo.current && carga === cargaAtual.current && versao === versaoLocal.current) {
         setClientes(clientesCarregados)
         setPets(petsCarregados)
         setRacas(racasCarregadas)
       }
     } catch (error) {
-      if (ativo.current && carga === cargaAtual.current) setErro(obterMensagemErro(error))
+      if (!silencioso && ativo.current && carga === cargaAtual.current) setErro(obterMensagemErro(error))
       throw error
     } finally {
       if (ativo.current && carga === cargaAtual.current) setCarregando(false)
@@ -53,12 +58,32 @@ export function SistemaProvider({ children }: Props) {
     ativo.current = true
     // A montagem ocorre apenas depois da autenticação interna em App.
     void recarregarDados().catch(() => { /* Erro exposto no contexto. */ })
+    const sincronizar = () => {
+      if (document.visibilityState === 'visible') void recarregarDados(true).catch(() => {})
+    }
+    const intervalo = window.setInterval(sincronizar, 20000)
+    window.addEventListener('focus', sincronizar)
+    document.addEventListener('visibilitychange', sincronizar)
+    if (typeof BroadcastChannel !== 'undefined') {
+      canal.current = new BroadcastChannel('kaza-catalogo')
+      canal.current.onmessage = sincronizar
+    }
 
     return () => {
+      window.clearInterval(intervalo)
+      window.removeEventListener('focus', sincronizar)
+      document.removeEventListener('visibilitychange', sincronizar)
+      canal.current?.close()
+      canal.current = null
       ativo.current = false
       cargaAtual.current += 1
     }
   }, [recarregarDados])
+
+  function avisarAlteracao() {
+    versaoLocal.current += 1
+    canal.current?.postMessage('catalogo-alterado')
+  }
 
   async function adicionarCliente(
     cliente: Omit<Cliente, 'id' | 'criadoEm'>
@@ -67,7 +92,8 @@ export function SistemaProvider({ children }: Props) {
 
     try {
       const novoCliente = await inserirCliente(cliente)
-      setClientes((lista) => [...lista, novoCliente])
+      avisarAlteracao()
+      setClientes((lista) => [...lista.filter(item => item.id !== novoCliente.id), novoCliente])
       return novoCliente
     } catch (error) {
       // O formulário que iniciou a inclusão apresenta o erro e preserva o rascunho.
@@ -83,6 +109,7 @@ export function SistemaProvider({ children }: Props) {
 
     try {
       const clienteAtualizado = await editarCliente(id, cliente)
+      avisarAlteracao()
       setClientes((lista) =>
         lista.map((clienteAtual) =>
           clienteAtual.id === id ? clienteAtualizado : clienteAtual,
@@ -101,7 +128,8 @@ export function SistemaProvider({ children }: Props) {
 
     try {
       const novoPet = await inserirPet(pet)
-      setPets((lista) => [...lista, novoPet])
+      avisarAlteracao()
+      setPets((lista) => [...lista.filter(item => item.id !== novoPet.id), novoPet])
       return novoPet
     } catch (error) {
       // O formulário que iniciou a inclusão apresenta o erro e preserva o rascunho.
@@ -117,6 +145,7 @@ export function SistemaProvider({ children }: Props) {
 
     try {
       const petAtualizado = await editarPet(id, pet)
+      avisarAlteracao()
       setPets((lista) =>
         lista.map((petAtual) =>
           petAtual.id === id ? petAtualizado : petAtual,

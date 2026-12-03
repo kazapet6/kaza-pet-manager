@@ -1,6 +1,6 @@
 import Paginacao from '../components/ui/Paginacao'
 import { usePaginacao } from '../components/ui/usePaginacao'
-import { useContext, useMemo, useState, useEffect, type FormEvent } from 'react'
+import { useContext, useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Card from '../components/ui/Card'
@@ -10,9 +10,11 @@ import type { Cliente } from '../types/Cliente'
 import EnvioManualWhatsAppHml from '../whatsappHml/EnvioManualWhatsAppHml'
 import { WHATSAPP_HML_HABILITADO } from '../whatsappHml/configuracao'
 import { supabase } from '../lib/supabase'
+import { buscarClientes, normalizarTelefoneAgenda } from '../agenda/novoAgendamento'
+import { ClientesMesmoWhatsApp } from '../components/ClientesMesmoWhatsApp'
 
 export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmin?: boolean } = {}) {
-  const { clientes, pets, adicionarCliente, atualizarCliente } =
+  const { clientes, pets, adicionarCliente, atualizarCliente, recarregarDados } =
     useContext(SistemaContext)
   const [modalAberto, setModalAberto] = useState(false)
   const [clienteEmEdicaoId, setClienteEmEdicaoId] = useState<
@@ -59,21 +61,19 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
   const [bairro, setBairro] = useState('')
   const [cidade, setCidade] = useState('')
   const [observacoes, setObservacoes] = useState('')
+  const [compartilhado, setCompartilhado] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [erroCadastro, setErroCadastro] = useState('')
+  const travaCadastro = useRef(false)
+  const numero = normalizarTelefoneAgenda(whatsapp)
+  const telefoneAtual = clientes.find(cliente => cliente.id === clienteEmEdicaoId)?.whatsapp
+  const mudouTelefone = !clienteEmEdicaoId || normalizarTelefoneAgenda(telefoneAtual ?? '') !== numero
+  const duplicados = mudouTelefone && numero.length >= 10
+    ? clientes.filter(cliente => cliente.id !== clienteEmEdicaoId && normalizarTelefoneAgenda(cliente.whatsapp ?? '') === numero)
+    : []
 
   const clientesFiltrados = useMemo(() => {
-    const termo = pesquisa.trim().toLowerCase()
-
-    if (!termo) {
-      return clientesVisiveis
-    }
-
-    return clientesVisiveis.filter((cliente) => {
-      return (
-        cliente.nome.toLowerCase().includes(termo) ||
-        cliente.whatsapp.toLowerCase().includes(termo) ||
-        cliente.id.toLowerCase().includes(termo)
-      )
-    })
+    return pesquisa.trim() ? buscarClientes(clientesVisiveis, pesquisa) : clientesVisiveis
   }, [clientesVisiveis, pesquisa])
 
   const paginacao = usePaginacao(clientesFiltrados, pesquisa)
@@ -101,6 +101,8 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
   }
 
   function abrirEdicaoCliente(cliente: Cliente) {
+    setCompartilhado(false)
+    setErroCadastro('')
     setNome(cliente.nome)
     setWhatsapp(cliente.whatsapp)
     setEndereco(cliente.endereco)
@@ -119,6 +121,8 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
   }
 
   function limparFormulario() {
+    setCompartilhado(false)
+    setErroCadastro('')
     setNome('')
     setWhatsapp('')
     setEndereco('')
@@ -133,6 +137,8 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
 
   async function salvarCliente(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
+    if (travaCadastro.current) return
+    setErroCadastro('')
 
     if (!nome.trim()) {
       alert('Preencha o nome do cliente.')
@@ -144,6 +150,14 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
       return
     }
 
+    if (mudouTelefone && !/^[1-9]\d{9,10}$/.test(numero)) {
+      setErroCadastro('Informe um WhatsApp com DDD válido.')
+      return
+    }
+    if (duplicados.length && !compartilhado) {
+      setErroCadastro('Selecione um tutor existente ou confirme o compartilhamento.')
+      return
+    }
     const dadosCliente = {
       nome: nome.trim(),
       whatsapp: whatsapp.trim(),
@@ -151,8 +165,11 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
       bairro: bairro.trim(),
       cidade: cidade.trim(),
       observacoes: observacoes.trim(),
+      autorizarWhatsappCompartilhado: compartilhado && duplicados.length > 0,
     }
 
+    travaCadastro.current = true
+    setSalvando(true)
     try {
       if (clienteEmEdicaoId) {
         await atualizarCliente(clienteEmEdicaoId, dadosCliente)
@@ -162,7 +179,14 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
 
       fecharModal()
     } catch (error) {
-      alert(obterMensagemErro(error))
+      const mensagem = obterMensagemErro(error)
+      if (mensagem === 'CLIENTE_WHATSAPP_DUPLICADO') {
+        setErroCadastro('Outro cadastro já usa esse WhatsApp. Selecione um tutor existente ou confirme o compartilhamento.')
+        await recarregarDados(true).catch(() => {})
+      } else setErroCadastro(mensagem)
+    } finally {
+      travaCadastro.current = false
+      setSalvando(false)
     }
   }
 
@@ -369,7 +393,7 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
       <Modal
         aberto={modalAberto}
         titulo={clienteEmEdicaoId ? 'Editar cliente' : 'Novo cliente'}
-        onClose={fecharModal}
+        onClose={() => { if (!travaCadastro.current) fecharModal() }}
       >
         <p
           style={{
@@ -410,11 +434,12 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
               type="tel"
               placeholder="(00) 00000-0000"
               value={whatsapp}
-              onChange={(evento) =>
-                setWhatsapp(evento.target.value)
-              }
+              onChange={(evento) => { setWhatsapp(evento.target.value); setCompartilhado(false) }}
             />
           </div>
+          <ClientesMesmoWhatsApp clientes={duplicados} salvando={salvando} compartilhado={compartilhado}
+            alterar={setCompartilhado} selecionar={cliente => { fecharModal(); setClienteSelecionadoId(cliente.id) }} />
+          {erroCadastro && <p role="alert">{erroCadastro}</p>}
 
           <div style={{ display: 'grid', gap: '6px' }}>
             <label style={{ fontWeight: 600 }}>
@@ -503,12 +528,12 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
           >
             <Button
               variant="secondary"
-              onClick={fecharModal}
+              disabled={salvando} onClick={fecharModal}
             >
               Cancelar
             </Button>
 
-            <Button type="submit">
+            <Button type="submit" disabled={salvando || (duplicados.length > 0 && !compartilhado)}>
               {clienteEmEdicaoId ? 'Salvar alterações' : 'Salvar Cliente'}
             </Button>
           </div>

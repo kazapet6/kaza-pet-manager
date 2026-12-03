@@ -11,10 +11,23 @@ export type ParametrosNovoAgendamento = {
   funcionarioSelecionadoId: string
 }
 
-export function buscarClientes(clientes: Cliente[], termo: string, limite = 8) {
+export function buscarClientes(clientes: Cliente[], termo: string, limite = Infinity) {
   const busca = normalizar(termo)
   if (!busca) return []
-  return clientes.filter((cliente) => normalizar(`${cliente.nome} ${cliente.whatsapp}`).includes(busca)).slice(0, limite)
+  const telefone = /^[+\d()\s.-]+$/.test(termo) ? normalizarTelefoneAgenda(termo) : ''
+  const classificados = clientes.flatMap(cliente => {
+    const nome = normalizar(cliente.nome)
+    const codigo = cliente.id.toLowerCase()
+    const numero = normalizarTelefoneAgenda(cliente.whatsapp ?? '')
+    if (codigo === busca || (telefone.length >= 10 && telefone === numero)) return [{ cliente, ordem: 0 }]
+    if (nome === busca) return [{ cliente, ordem: 1 }]
+    if (nome.includes(busca) || codigo.startsWith(busca) || (telefone && numero.includes(telefone))) {
+      return [{ cliente, ordem: 2 }]
+    }
+    return []
+  })
+  return classificados.sort((a, b) => a.ordem - b.ordem ||
+    (b.cliente.criadoEm ?? '').localeCompare(a.cliente.criadoEm ?? '')).slice(0, limite).map(item => item.cliente)
 }
 
 export function petsDoCliente(pets: Pet[], clienteId: string) {

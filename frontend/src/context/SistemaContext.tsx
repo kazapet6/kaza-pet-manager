@@ -9,7 +9,7 @@ type SistemaContextType = {
   racas: Raca[]
   carregando: boolean
   erro: string | null
-  recarregarDados: () => Promise<void>
+  recarregarDados: (silencioso?: boolean) => Promise<void>
 
   adicionarCliente: (
     cliente: Omit<Cliente, 'id' | 'criadoEm'>

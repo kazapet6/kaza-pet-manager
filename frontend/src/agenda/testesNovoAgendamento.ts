@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { buscarClientes, construirEntradaNovoAgendamento, criarControleConsultas, diasDoCalendario, deslocarMes, horariosDoResultado, normalizarTelefoneAgenda, petsDoCliente } from './novoAgendamento.ts'
 import type { Cliente } from '../types/Cliente.ts'
+import { paginarCatalogo } from '../data/paginarCatalogo.ts'
 import type { Pet } from '../types/Pet.ts'
 import type { ResultadoDisponibilidade } from '../motorDisponibilidade/tipos.ts'
 import { resumirDisponibilidadeDoCiclo } from '../motorDisponibilidade/ciclo.ts'
@@ -18,7 +19,7 @@ const fonteServicoEdge = fs.readFileSync(new URL('../../../supabase/functions/co
 
 teste('NA01', 'grade abre o fluxo oficial', () => assert.ok(fonteAgenda.includes('novo={abrirNovo}') && fonteAgenda.includes('setNovoAberto(true)')))
 teste('NA02', 'data inicial posiciona calendário sem selecionar atendimento', () => assert.ok(fonteAgenda.includes('dataInicial={data}') && fonteModal.includes("const [data, setData] = useState('')") && fonteModal.includes('dataVisivelInicial={dataInicial}')))
-teste('NA03', 'busca cliente por nome e telefone com limite', () => { const itens = [cliente('1', 'João', '111'), cliente('2', 'Maria', '222')]; assert.deepEqual(buscarClientes(itens, '111').map((i) => i.id), ['1']); assert.deepEqual(buscarClientes(itens, 'maria').map((i) => i.id), ['2']); assert.equal(buscarClientes(Array.from({ length: 12 }, (_, i) => cliente(String(i), `Cliente ${i}`)), 'cliente').length, 8) })
+teste('NA03', 'busca cliente por nome e telefone com limite opcional', () => { const itens = [cliente('1', 'João', '111'), cliente('2', 'Maria', '222')]; assert.deepEqual(buscarClientes(itens, '111').map((i) => i.id), ['1']); assert.deepEqual(buscarClientes(itens, 'maria').map((i) => i.id), ['2']); assert.equal(buscarClientes(Array.from({ length: 12 }, (_, i) => cliente(String(i), `Cliente ${i}`)), 'cliente', 8).length, 8) })
 teste('NA04', 'seleção de cliente é explícita', () => assert.ok(fonteModal.includes('selecionar={selecionarCliente}') && fonteModal.includes('onClick={() => selecionar(item)}') && fonteModal.includes('Cliente selecionado')))
 teste('NA05', 'pets são filtrados pelo cliente', () => assert.deepEqual(petsDoCliente([pet('2', 'b', 'Bia'), pet('1', 'a', 'Zeca'), pet('3', 'a', 'Ana')], 'a').map((i) => i.id), ['3', '1']))
 teste('NA06', 'pet único pode ser selecionado', () => assert.ok(fonteModal.includes('onClick={() => selecionar(pet.id)}') && fonteModal.includes("setPetId(id)")))
@@ -117,4 +118,17 @@ teste('NA79', 'selecionar novamente o mesmo tutor preserva a seleção em andame
   assert.ok(selecao.indexOf('if (item.id === clienteId) return') < selecao.indexOf("setPetId('')"))
 })
 
+teste('NA80', 'busca mostra cadastros recentes, código e telefone com DDI', () => {
+  const recentes = Array.from({ length: 20 }, (_, i) => cliente(`CLI-${i}`, 'Ana Clara'))
+  const novo = { ...cliente('CLI-2046', 'Ana Clara Souza', '(31) 99999-0123'), criadoEm: '2026-12-03' }
+  recentes.push(novo)
+  assert.equal(buscarClientes(recentes, 'ana').length, 21)
+  assert.equal(buscarClientes(recentes, 'ana')[0].id, novo.id)
+  assert.deepEqual(buscarClientes(recentes, '  Ana Clara Souza  '), [novo])
+  assert.deepEqual(buscarClientes(recentes, '+55 (31) 99999-0123'), [novo])
+  assert.deepEqual(buscarClientes(recentes, 'cli-2046'), [novo])
+})
+const catalogo = Array.from({ length: 1001 }, (_, i) => i)
+const paginas = await paginarCatalogo(async (inicio, fim) => ({ data: catalogo.slice(inicio, fim + 1), error: null }))
+teste('NA81', 'catálogo mantém clientes além do limite de uma resposta', () => assert.deepEqual(paginas, catalogo))
 console.log(`${aprovados} testes de Novo Agendamento aprovados.`)

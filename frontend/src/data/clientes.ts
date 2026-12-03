@@ -1,3 +1,4 @@
+import { paginarCatalogo } from './paginarCatalogo.ts'
 import { supabase } from '../lib/supabase'
 import type { Cliente } from '../types/Cliente'
 
@@ -35,18 +36,18 @@ function paraRegistro(cliente: DadosCliente) {
     bairro: cliente.bairro,
     cidade: cliente.cidade,
     observacoes: cliente.observacoes,
+    ...(cliente.autorizarWhatsappCompartilhado ? { autorizar_whatsapp_compartilhado: true } : {}),
   }
 }
 
 export async function listarClientes() {
-  const { data, error } = await supabase
+  const data = await paginarCatalogo<ClienteRow>((inicio, fim) => supabase
     .from('clientes')
     .select('*')
     .order('created_at', { ascending: true })
-
-  if (error) throw error
-
-  return (data as ClienteRow[]).map(paraCliente)
+    .order('id', { ascending: true })
+    .range(inicio, fim))
+  return data.map(paraCliente)
 }
 
 export async function inserirCliente(cliente: DadosCliente) {

@@ -60,6 +60,10 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const consultaPreco = useRef(0)
   const confirmacaoEmAndamento = useRef(false)
   useEffect(() => () => { consultas.current.invalidar(); consultaPreco.current += 1 }, [])
+  const recarregarCatalogo = sistema.recarregarDados
+  useEffect(() => {
+    if (aberto) void recarregarCatalogo?.(true).catch(() => {})
+  }, [aberto, recarregarCatalogo])
 
   const cliente = sistema.clientes.find((item) => item.id === clienteId)
   const pet = sistema.pets.find((item) => item.id === petId)

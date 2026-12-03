@@ -7,4 +7,5 @@ export type Cliente = {
   cidade: string
   observacoes: string
   criadoEm: string
+  autorizarWhatsappCompartilhado?: boolean
 }
