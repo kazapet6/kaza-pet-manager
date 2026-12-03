@@ -66,7 +66,7 @@ node --experimental-strip-types frontend/src/financeiro/dominio/testesFundacao.t
 27 verificações passaram no Node 22.16.0, arquivos executados com hashes Git idênticos aos versionados. Não equivale à build integral do frontend.
 
 ## Roadmap e limites
-F02: visão única dos recebimentos reais de atendimento_recebimentos e contrato_eventos/pagamento_integral_ciclo, reconciliando as datas efetivas e eliminando duplicidade. Não inserir novamente dinheiro histórico.
+F02: integração exclusivamente prospectiva (decisão do proprietário em 03/12/2026). Ignorar todos os pagamentos existentes antes da ativação do novo Financeiro, sem apagar registros comerciais, sem importar dinheiro histórico, sem compor saldo inicial a partir de pagamentos legados. Capturar apenas novos INSERTs de recebimentos de atendimento e pagamentos integrais de ciclo após corte explícito; metadados pendentes ou datas efetivas anteriores à abertura ficam em revisão. F03 integrará as baixas e o livro a partir dessas fontes, não duplicando as entradas.
 F03: obrigações e baixas N:N, saldo por tutor, pagamentos parciais, combinados e excedentes, carteira monetária; distinguir principal de juros, multa, descontos, perdão e créditos de serviço.
 F04: integração de Agenda e Contratos, travas para renovação e nova venda; manter regras de pagamento integral e não alterar operações comerciais antes dos testes.
 F05: despesas, fornecedores, categorias, parcelas, recorrências, pagamentos parciais.
