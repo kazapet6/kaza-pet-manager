@@ -14,11 +14,11 @@ begin
   insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por)
     select s,u,c,u from unnest(array['permissoes.gerir','contas.gerir','caixa.saldo_inicial','caixa.transferir']) c;
   -- T01: acesso direto negado a papéis de API.
-  if exists(select 1 from unnest(array['anon','authenticated','service_role']) r
-    where has_schema_privilege(r,'financeiro_interno','USAGE')
-      or has_table_privilege(r,'financeiro_interno.lancamentos','INSERT')
-      or has_table_privilege(r,'financeiro_interno.saldos','SELECT')
-      or has_function_privilege(r,'financeiro_interno.registrar_lancamento(uuid,uuid,text,uuid,date,text,uuid,uuid,bigint)','EXECUTE'))
+  if exists(select 1 from unnest(array['anon','authenticated','service_role']) as roles(papel)
+    where has_schema_privilege(papel,'financeiro_interno','USAGE')
+      or has_table_privilege(papel,'financeiro_interno.lancamentos','INSERT')
+      or has_table_privilege(papel,'financeiro_interno.saldos','SELECT')
+      or has_function_privilege(papel,'financeiro_interno.registrar_lancamento(uuid,uuid,text,uuid,date,text,uuid,uuid,bigint)','EXECUTE'))
   then raise exception 'T01 ACL'; end if;
   if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='financeiro_interno' and c.relkind='r' and not c.relrowsecurity)
