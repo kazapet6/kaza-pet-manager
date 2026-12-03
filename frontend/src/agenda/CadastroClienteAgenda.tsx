@@ -1,7 +1,8 @@
 import { useContext, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { SistemaContext } from '../context/SistemaContext'
-import type { Cliente } from '../types/Cliente'
+import type { Cliente, ConsentimentoWhatsAppCadastro as Consentimento } from '../types/Cliente'
+import ConsentimentoWhatsAppCadastro from '../components/ConsentimentoWhatsAppCadastro'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Modal from '../components/ui/Modal'
@@ -25,6 +26,7 @@ export default function CadastroClienteAgenda({ buscaInicial, clienteEmEdicao, o
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [compartilhado, setCompartilhado] = useState(false)
+  const [consentimento, setConsentimento] = useState<Consentimento | undefined>()
   const trava = useRef(false)
   const telefone = normalizarTelefoneAgenda(whatsapp)
   const telefoneAlterado = !clienteEmEdicao || normalizarTelefoneAgenda(clienteEmEdicao.whatsapp || '') !== telefone
@@ -47,7 +49,7 @@ export default function CadastroClienteAgenda({ buscaInicial, clienteEmEdicao, o
     trava.current = true
     setSalvando(true)
     try {
-      const dados = { nome: nome.trim(), whatsapp: telefone, endereco: endereco.trim(), bairro: bairro.trim(), cidade: cidade.trim(), observacoes: observacoes.trim(), autorizarWhatsappCompartilhado: compartilhado && duplicados.length > 0 }
+      const dados = { nome: nome.trim(), whatsapp: telefone, endereco: endereco.trim(), bairro: bairro.trim(), cidade: cidade.trim(), observacoes: observacoes.trim(), autorizarWhatsappCompartilhado: compartilhado && duplicados.length > 0, consentimentoWhatsApp: consentimento }
       if (clienteEmEdicao) {
         await atualizarCliente(clienteEmEdicao.id, dados)
         onSelecionado({ ...clienteEmEdicao, ...dados }, false)
@@ -70,9 +72,10 @@ export default function CadastroClienteAgenda({ buscaInicial, clienteEmEdicao, o
     <form onSubmit={salvar} style={{ display: 'grid', gap: 14 }}>
       <p>{clienteEmEdicao ? 'Atualize o tutor sem perder o agendamento.' : 'Cadastre o tutor sem sair do agendamento.'}</p>
       <label>Nome do tutor *<Input value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" /></label>
-      <label>WhatsApp com DDD *<Input value={whatsapp} onChange={e => { setWhatsapp(e.target.value); setCompartilhado(false) }} placeholder="(31) 99999-9999" /></label>
+      <label>WhatsApp com DDD *<Input value={whatsapp} onChange={e => { setWhatsapp(e.target.value); setCompartilhado(false); setConsentimento(undefined) }} placeholder="(31) 99999-9999" /></label>
       <ClientesMesmoWhatsApp clientes={duplicados} salvando={salvando} compartilhado={compartilhado}
         alterar={setCompartilhado} selecionar={clienteEmEdicao ? undefined : cliente => onSelecionado(cliente, false)} />
+      <ConsentimentoWhatsAppCadastro value={consentimento} onChange={setConsentimento} disabled={salvando} />
       <details><summary>Endereço e outras informações (opcional)</summary><div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
         <label>Endereço<Input value={endereco} onChange={e => setEndereco(e.target.value)} /></label>
         <label>Bairro<Input value={bairro} onChange={e => setBairro(e.target.value)} /></label>
