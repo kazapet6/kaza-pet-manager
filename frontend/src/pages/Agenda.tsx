@@ -81,7 +81,17 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
       if (consulta === detalheConsulta.current) setDetalhe(atual => atual?.id === item.id ? { ...atual, financeiro: financeiroDaResposta(resposta) } : atual)
     } catch { /* O detalhe permanece acessível quando o financeiro está indisponível. */ }
   }
-  async function concluirNovoAgendamento(dataConfirmada: string) {
+  async function concluirNovoAgendamento(dataConfirmada: string, origem?: 'contrato' | 'contrato_pendente') {
+    if (origem) {
+      setNovoAberto(false)
+      setSucesso(origem === 'contrato' ? 'Contrato vendido e atendimentos criados com sucesso.' : 'Contrato registrado. Confira a preparação dos atendimentos.')
+      try {
+        if (!await carregar(dataConfirmada)) setAviso('Contrato registrado, mas a agenda não foi atualizada. Atualize a agenda antes de criar outro atendimento.')
+      } catch {
+        setAviso('Contrato registrado, mas a agenda não foi atualizada. Atualize a agenda antes de criar outro atendimento.')
+      }
+      return
+    }
     const atualizada = await carregar(dataConfirmada)
     if (!atualizada) throw new Error('Agenda não atualizada após confirmação.')
     setNovoAberto(false)

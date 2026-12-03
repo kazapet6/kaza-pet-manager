@@ -11,24 +11,25 @@ export function normalizarTelefoneAgenda(valor: string) {
   return (digitos.length === 12 || digitos.length === 13) && digitos.startsWith('55') ? digitos.slice(2) : digitos
 }
 
-export default function CadastroClienteAgenda({ buscaInicial, onClose, onSelecionado }: {
+export default function CadastroClienteAgenda({ buscaInicial, clienteEmEdicao, onClose, onSelecionado }: {
   buscaInicial: string
+  clienteEmEdicao?: Cliente
   onClose: () => void
   onSelecionado: (cliente: Cliente, novo: boolean) => void
 }) {
-  const { clientes, adicionarCliente } = useContext(SistemaContext)
+  const { clientes, adicionarCliente, atualizarCliente } = useContext(SistemaContext)
   const buscaTelefone = /^[+\d()\s.-]+$/.test(buscaInicial) && /\d/.test(buscaInicial)
-  const [nome, setNome] = useState(buscaTelefone ? '' : buscaInicial.trim())
-  const [whatsapp, setWhatsapp] = useState(buscaTelefone ? buscaInicial.trim() : '')
-  const [endereco, setEndereco] = useState('')
-  const [bairro, setBairro] = useState('')
-  const [cidade, setCidade] = useState('')
-  const [observacoes, setObservacoes] = useState('')
+  const [nome, setNome] = useState(clienteEmEdicao?.nome ?? (buscaTelefone ? '' : buscaInicial.trim()))
+  const [whatsapp, setWhatsapp] = useState(clienteEmEdicao?.whatsapp ?? (buscaTelefone ? buscaInicial.trim() : ''))
+  const [endereco, setEndereco] = useState(clienteEmEdicao?.endereco ?? '')
+  const [bairro, setBairro] = useState(clienteEmEdicao?.bairro ?? '')
+  const [cidade, setCidade] = useState(clienteEmEdicao?.cidade ?? '')
+  const [observacoes, setObservacoes] = useState(clienteEmEdicao?.observacoes ?? '')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const trava = useRef(false)
   const telefone = normalizarTelefoneAgenda(whatsapp)
-  const duplicados = telefone.length >= 10 ? clientes.filter(c => normalizarTelefoneAgenda(c.whatsapp || '') === telefone) : []
+  const duplicados = telefone.length >= 10 ? clientes.filter(c => c.id !== clienteEmEdicao?.id && normalizarTelefoneAgenda(c.whatsapp || '') === telefone) : []
 
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -45,8 +46,14 @@ export default function CadastroClienteAgenda({ buscaInicial, onClose, onSelecio
     trava.current = true
     setSalvando(true)
     try {
-      const cliente = await adicionarCliente({ nome: nome.trim(), whatsapp: telefone, endereco: endereco.trim(), bairro: bairro.trim(), cidade: cidade.trim(), observacoes: observacoes.trim() })
-      onSelecionado(cliente, true)
+      const dados = { nome: nome.trim(), whatsapp: telefone, endereco: endereco.trim(), bairro: bairro.trim(), cidade: cidade.trim(), observacoes: observacoes.trim() }
+      if (clienteEmEdicao) {
+        await atualizarCliente(clienteEmEdicao.id, dados)
+        onSelecionado({ ...clienteEmEdicao, ...dados }, false)
+      } else {
+        const cliente = await adicionarCliente(dados)
+        onSelecionado(cliente, true)
+      }
     } catch (e) {
       setErro(e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'Não foi possível cadastrar o cliente. Confira os dados e tente novamente.')
       trava.current = false
@@ -54,12 +61,12 @@ export default function CadastroClienteAgenda({ buscaInicial, onClose, onSelecio
     }
   }
 
-  return createPortal(<Modal aberto titulo="Cadastrar cliente" onClose={() => { if (!trava.current) onClose() }}>
+  return createPortal(<Modal aberto titulo={clienteEmEdicao ? "Editar cliente" : "Cadastrar cliente"} onClose={() => { if (!trava.current) onClose() }}>
     <form onSubmit={salvar} style={{ display: 'grid', gap: 14 }}>
-      <p>Cadastre o tutor sem sair do agendamento.</p>
+      <p>{clienteEmEdicao ? 'Atualize o tutor sem perder o agendamento.' : 'Cadastre o tutor sem sair do agendamento.'}</p>
       <label>Nome do tutor *<Input value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" /></label>
       <label>WhatsApp com DDD *<Input value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="(31) 99999-9999" /></label>
-      {duplicados.length > 0 && <section role="status" style={{ display: 'grid', gap: 8 }}><strong>Já existe cadastro com este telefone:</strong>{duplicados.map(c => <Button key={c.id} variant="secondary" disabled={salvando} onClick={() => onSelecionado(c, false)}>Selecionar {c.nome} ({c.id})</Button>)}</section>}
+      {duplicados.length > 0 && <section role="status" style={{ display: 'grid', gap: 8 }}><strong>Já existe cadastro com este telefone:</strong>{duplicados.map(c => <Button key={c.id} variant="secondary" disabled={salvando || Boolean(clienteEmEdicao)} onClick={() => onSelecionado(c, false)}>{clienteEmEdicao ? 'Telefone já usado por' : 'Selecionar'} {c.nome} ({c.id})</Button>)}</section>}
       <details><summary>Endereço e outras informações (opcional)</summary><div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
         <label>Endereço<Input value={endereco} onChange={e => setEndereco(e.target.value)} /></label>
         <label>Bairro<Input value={bairro} onChange={e => setBairro(e.target.value)} /></label>
@@ -69,7 +76,7 @@ export default function CadastroClienteAgenda({ buscaInicial, onClose, onSelecio
       {erro && <p role="alert">{erro}</p>}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
         <Button variant="secondary" disabled={salvando} onClick={onClose}>Cancelar</Button>
-        <Button type="submit" disabled={salvando || duplicados.length > 0}>{salvando ? 'Salvando…' : 'Salvar e cadastrar pet'}</Button>
+        <Button type="submit" disabled={salvando || duplicados.length > 0}>{salvando ? 'Salvando…' : clienteEmEdicao ? 'Salvar alterações' : 'Salvar e cadastrar pet'}</Button>
       </div>
     </form>
   </Modal>, document.body)

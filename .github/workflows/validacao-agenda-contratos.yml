@@ -1,0 +1,38 @@
+name: Validacao isolada da agenda e contratos
+on:
+  push:
+    branches:
+      - feature/agenda-cadastro-edicao-venda-20261203
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --include=dev
+      - name: Build sem credenciais de producao
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
+      - name: Suites locais sem acesso a clientes
+        run: |
+          npm run test:novo-agendamento
+          npm run test:pets
+          npm run test:agenda
+          npm run test:pacotes
+          npm run test:contratos
+          npm run test:materializacao
+          npm run test:creditos
+          npm run test:motor
