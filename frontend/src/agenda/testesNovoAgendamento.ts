@@ -140,4 +140,24 @@ teste('NA-CAD03', 'edição de pet invalida cálculo somente após salvar', () =
 teste('NA-VEN01', 'venda inicia com cliente e pet selecionados e reutiliza RPC de venda', () => { assert.match(fonteModal, /<VendaAgenda clienteId=\{cliente\.id\} petId=\{pet\.id\}/); assert.match(fonteVendaAgenda, /useState\(selecaoInicial \? 2 : 1\)/); assert.match(fonteVendaAgenda, /await venderContrato\(/); assert.match(fonteVendaAgenda, /pet\.clienteId !== clienteId/) })
 teste('NA-VEN02', 'venda protege contra repetição e separa materialização pendente', () => { assert.match(fonteVendaAgenda, /gravacaoEmAndamento\.current \|\| materializacaoPendente/); assert.match(fonteVendaAgenda, /chaveIdempotencia: chave/); assert.match(fonteModal, /pendente \? 'contrato_pendente' : 'contrato'/); assert.match(fonteAgenda, /Contrato registrado, mas a agenda não foi atualizada/) })
 
+teste('NA-LAYOUT01', 'etapa Serviços concentra os três atalhos na mesma barra sem mudar ações', () => {
+  assert.match(fonteModal, /etapa === 3 && cliente && pet && <BarraServicosAgenda/)
+  assert.match(fonteModal, /editarCliente=\{\(\) => setEditandoCliente\(true\)\}/)
+  assert.match(fonteModal, /editarPet=\{\(\) => setEditandoPet\(true\)\}/)
+  assert.match(fonteModal, /venderContrato=\{\(\) => setVendendoContrato\(true\)\}/)
+  const barra = fonteModal.slice(fonteModal.indexOf('function BarraServicosAgenda'), fonteModal.indexOf('function EtapaServicos'))
+  for (const texto of ['Editar cliente', 'Editar pet', 'Vender contrato / pacote']) assert.ok(barra.includes(texto))
+  const servicos = fonteModal.slice(fonteModal.indexOf('function EtapaServicos'), fonteModal.indexOf('function EtapaDataFuncionario'))
+  assert.doesNotMatch(servicos, /venderContrato|Vender contrato/)
+  assert.match(servicos, /moeda\(servico\.precoBase\)/)
+  assert.match(servicos, /props\.alterar\(servico\.id\)/)
+})
+teste('NA-LAYOUT02', 'barra compacta mantém botões acessíveis e adapta-se ao espaço', () => {
+  const css = fs.readFileSync(new URL('../App.css', import.meta.url), 'utf8')
+  assert.match(css, /\.novo-barra-servicos-acoes button\s*\{[^}]*width:\s*auto/)
+  assert.match(css, /\.novo-barra-servicos-acoes button:focus-visible/)
+  assert.match(css, /@container \(max-width: 440px\)/)
+  assert.match(css, /\.novo-agendamento-principal--servicos \.novo-servicos-visuais/)
+})
+
 console.log(`${aprovados} testes de Novo Agendamento aprovados.`)
