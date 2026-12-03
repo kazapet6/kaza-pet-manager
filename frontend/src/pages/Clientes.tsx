@@ -6,7 +6,8 @@ import Input from '../components/ui/Input'
 import Card from '../components/ui/Card'
 import Modal from '../components/ui/Modal'
 import { SistemaContext } from '../context/SistemaContext'
-import type { Cliente } from '../types/Cliente'
+import type { Cliente, ConsentimentoWhatsAppCadastro as Consentimento } from '../types/Cliente'
+import ConsentimentoWhatsAppCadastro from '../components/ConsentimentoWhatsAppCadastro'
 import EnvioManualWhatsAppHml from '../whatsappHml/EnvioManualWhatsAppHml'
 import { WHATSAPP_HML_HABILITADO } from '../whatsappHml/configuracao'
 import { supabase } from '../lib/supabase'
@@ -62,6 +63,7 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
   const [cidade, setCidade] = useState('')
   const [observacoes, setObservacoes] = useState('')
   const [compartilhado, setCompartilhado] = useState(false)
+  const [consentimento, setConsentimento] = useState<Consentimento | undefined>()
   const [salvando, setSalvando] = useState(false)
   const [erroCadastro, setErroCadastro] = useState('')
   const travaCadastro = useRef(false)
@@ -102,6 +104,7 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
 
   function abrirEdicaoCliente(cliente: Cliente) {
     setCompartilhado(false)
+    setConsentimento(undefined)
     setErroCadastro('')
     setNome(cliente.nome)
     setWhatsapp(cliente.whatsapp)
@@ -122,6 +125,7 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
 
   function limparFormulario() {
     setCompartilhado(false)
+    setConsentimento(undefined)
     setErroCadastro('')
     setNome('')
     setWhatsapp('')
@@ -166,6 +170,7 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
       cidade: cidade.trim(),
       observacoes: observacoes.trim(),
       autorizarWhatsappCompartilhado: compartilhado && duplicados.length > 0,
+      consentimentoWhatsApp: consentimento,
     }
 
     travaCadastro.current = true
@@ -434,11 +439,12 @@ export default function Clientes({ whatsappHmlAdmin = false }: { whatsappHmlAdmi
               type="tel"
               placeholder="(00) 00000-0000"
               value={whatsapp}
-              onChange={(evento) => { setWhatsapp(evento.target.value); setCompartilhado(false) }}
+              onChange={(evento) => { setWhatsapp(evento.target.value); setCompartilhado(false); setConsentimento(undefined) }}
             />
           </div>
           <ClientesMesmoWhatsApp clientes={duplicados} salvando={salvando} compartilhado={compartilhado}
             alterar={setCompartilhado} selecionar={cliente => { fecharModal(); setClienteSelecionadoId(cliente.id) }} />
+          <ConsentimentoWhatsAppCadastro value={consentimento} onChange={setConsentimento} disabled={salvando} />
           {erroCadastro && <p role="alert">{erroCadastro}</p>}
 
           <div style={{ display: 'grid', gap: '6px' }}>
