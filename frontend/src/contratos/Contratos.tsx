@@ -323,7 +323,7 @@ export function VendaAgenda({ clienteId, petId, dataInicial, onClose, onConcluid
   const [pacotes, setPacotes] = useState<Pacote[] | null>(null);
   const [erro, setErro] = useState("");
   const [tentativa, setTentativa] = useState(0);
-  const vendaRegistrada = useRef<string | null>(null);
+  const vendaRegistrada = useRef<{data: string; pendente: boolean} | null>(null);
   useEffect(() => {
     let ativo = true;
     setErro("");
@@ -338,9 +338,9 @@ export function VendaAgenda({ clienteId, petId, dataInicial, onClose, onConcluid
   </Modal>;
   return <Venda clientes={clientes} pets={pets} pacotes={pacotes}
     selecaoInicial={{ clienteId, petId, data: dataInicial }}
-    onClose={() => vendaRegistrada.current ? onConcluido(vendaRegistrada.current, true) : onClose()}
+    onClose={() => vendaRegistrada.current ? onConcluido(vendaRegistrada.current.data, vendaRegistrada.current.pendente) : onClose()}
     onCreated={c => onConcluido(c.dataAncora, false)}
-    onPending={(_mensagem, data) => { vendaRegistrada.current = data || dataInicial; }}
+    onPending={(_mensagem, data, materializado) => { vendaRegistrada.current = {data: data || dataInicial, pendente: !materializado}; }}
   />;
 }
 
@@ -358,7 +358,7 @@ function Venda({
   pacotes: Pacote[];
   onClose: () => void;
   onCreated: (c: ContratoResumo) => void;
-  onPending: (mensagem: string, data?: string) => void;
+  onPending: (mensagem: string, data?: string, materializado?: boolean) => void;
   selecaoInicial?: { clienteId: string; petId: string; data: string };
 }) {
   const agenda=useContext(AgendaContext);
@@ -389,6 +389,7 @@ function Venda({
     [materializacaoPendente,setMaterializacaoPendente]=useState<{contrato?:ContratoResumo;contratoId:string;cicloId:string;estado:"pendente"|"materializando"|"erro";mensagem:string}|null>(null),
     [chave] = useState(() => crypto.randomUUID());
   const sequenciaConsulta=useRef(0);
+  const gravacaoEmAndamento=useRef(false);
   const [editandoPet, setEditandoPet] = useState(false);
   const quantidadePetsPorCliente = useMemo(() => {
     const contagem = new Map<string, number>();
@@ -467,7 +468,7 @@ function Venda({
     setEtapa((e) => Math.min(3, e + 1));
   }
   async function confirmar() {
-    if (!pacote || !sim || !pet) return;
+    if (gravacaoEmAndamento.current || materializacaoPendente || !pacote || !sim || !pet || pet.clienteId !== clienteId) return;
     if (!distribuicaoCompleta) return;
     if (!valorValidoVenda(valor)) {
       setErro("Informe um valor de pacote válido, com até duas casas decimais.");
@@ -484,6 +485,7 @@ function Venda({
       setErro("Informe o motivo do ajuste comercial.");
       return;
     }
+    gravacaoEmAndamento.current=true;
     setSalvando(true);
     setErro("");
     try {
@@ -520,17 +522,19 @@ function Venda({
         e instanceof Error ? e.message : "Não foi possível confirmar a venda.",
       );
     } finally {
+      gravacaoEmAndamento.current=false;
       setSalvando(false);
     }
   }
   async function tentarMaterializacaoNovamente(){
-    if(!materializacaoPendente?.cicloId)return;
+    if(gravacaoEmAndamento.current||!materializacaoPendente?.cicloId)return;
+    gravacaoEmAndamento.current=true;
     setSalvando(true);setErro("");
     try{
       const resposta=await materializarCicloContrato(materializacaoPendente.cicloId);
       if(resposta.status==="materializado"){
         if(materializacaoPendente.contrato)onCreated(materializacaoPendente.contrato);
-        else{onPending("Os atendimentos do pacote foram preparados com sucesso.", ancora);onClose()}
+        else{onPending("Os atendimentos do pacote foram preparados com sucesso.", ancora, true);onClose()}
       }else{
         const estado=resposta.status==="materializando"?"materializando":"erro";
         const mensagem=estado==="materializando"
@@ -540,13 +544,13 @@ function Venda({
         onPending(mensagem, ancora);
       }
     }catch{const mensagem="Pacote criado, mas não foi possível retomar a preparação dos atendimentos agora.";setMaterializacaoPendente(atual=>atual?{...atual,estado:"erro",mensagem}:atual);onPending(mensagem, ancora)}
-    finally{setSalvando(false)}
+    finally{gravacaoEmAndamento.current=false;setSalvando(false)}
   }
   return (
     <Modal
       aberto
       titulo="Vender pacote"
-      onClose={() => { if (!salvando) onClose(); }}
+      onClose={() => { if (!gravacaoEmAndamento.current && !salvando) onClose(); }}
       maxWidth="1180px"
       className="ux-modal venda-modal"
     >
