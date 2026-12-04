@@ -20,6 +20,21 @@ type Registro = {
   status_meta: string | null; criada_em: string; tentativas: Tentativa[]
 }
 
+const modelosPacotesPropostos: Record<string, { nome: string; texto: string }> = {
+  "PACOTE_ATIVADO": {
+    "nome": "Pacote ativado",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi ativado com pagamento confirmado.\n\n📅 Início do ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!"
+  },
+  "PACOTE_RENOVADO": {
+    "nome": "Pacote renovado",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi renovado com pagamento confirmado.\n\n📅 Início do novo ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!"
+  },
+  "ULTIMO_BANHO_PACOTE": {
+    "nome": "Último banho do pacote",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO último banho do pacote de {{NOME_PET}} foi concluído!\n\n📋 *Resumo do pacote*\n• Pacote: {{NOME_PACOTE}}\n• Banhos utilizados: {{BANHOS_UTILIZADOS}} de {{TOTAL_BANHOS_PACOTE}}\n• Banhos restantes: {{BANHOS_RESTANTES}}\n\nAgradecemos pela confiança!"
+  }
+}
+
 const abas = ['Modelos e tags', 'Automações', 'Confirmações', 'Histórico', 'Integrações'] as const
 type Aba = typeof abas[number]
 const estados: Record<string, string> = {
@@ -91,8 +106,9 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
     const rascunho = dados.rascunhos.find(r => r.evento_codigo === evento.codigo)
     const modelo = dados.modelos_sistema.find(m => m.evento_codigo === evento.codigo)
     setCodigo(evento.codigo)
-    setNome(rascunho?.nome ?? modelo?.modelo_nome ?? evento.label)
-    setTexto(rascunho?.texto ?? modelo?.texto ?? '')
+    const proposta = modelosPacotesPropostos[evento.codigo]
+    setNome(rascunho?.nome ?? modelo?.modelo_nome ?? proposta?.nome ?? evento.label)
+    setTexto(rascunho?.texto ?? modelo?.texto ?? proposta?.texto ?? '')
     setVersao(rascunho?.versao ?? 0)
     setVersoes([])
     setAviso('')
