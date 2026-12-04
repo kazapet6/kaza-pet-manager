@@ -59,7 +59,7 @@ begin
  -- T11 crédito liberado não pode ser consumido retroativamente.
  declare o uuid;
  begin
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c1,'atendimento',gen_random_uuid(),clock_timestamp()-interval '1 day',dia-1,100);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c1,'atendimento',gen_random_uuid(),clock_timestamp()-interval '1 day',dia,100);
  begin
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c1,dia-1,'[]',100,array[o]);
  raise exception 'F04G T11';
