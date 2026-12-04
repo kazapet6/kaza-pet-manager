@@ -74,7 +74,7 @@ declare f record; ob uuid; x record; resultado jsonb; saldo numeric; vinc uuid;
 begin
  perform financeiro_interno.exigir_permissao(p_escopo,'receber.registrar');
  select * into f from financeiro_interno.recebimentos_prospectivos where escopo_id=p_escopo and origem_tipo=p_tipo and origem_id=p_origem;
- if not found or f.situacao<>'elegivel' or f.forma_pagamento not in ('pix','dinheiro','outro') then
+ if not found or f.situacao<>'elegivel' or f.forma_pagamento not in ('pix','dinheiro','outro','debito','credito') then
   raise exception using errcode='22023',message='FINANCEIRO_CAPTURA_EM_REVISAO'; end if;
  -- Uma captura antiga/repetida não reexecuta a baixa.
  select recebimento_id into vinc from financeiro_interno.vinculos_recebimento_comercial
