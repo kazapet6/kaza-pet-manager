@@ -1,0 +1,30 @@
+name: Homologacao interface mensageria pacotes
+on:
+  push:
+    branches: ['feature/whatsapp-pacotes-integracao-20261204']
+  pull_request:
+    branches: ['feature/direct-send-integrado-20261203']
+    paths: ['frontend/src/mensageria/**', '.github/workflows/whatsapp-pacotes-interface.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: hml-build-only-no-transport
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: node --experimental-strip-types src/mensageria/testesModelosMetaEditorial.mjs
+      - run: npm run build
+      - run: npm run test:mensageria

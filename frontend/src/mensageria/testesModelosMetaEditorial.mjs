@@ -4,7 +4,7 @@ const evento = 'COMPROVANTE_AGENDAMENTO'
 const exemplo = { id:'00000000-0000-0000-0000-000000000001', evento, versao:2,
   texto:'Olá, {{NOME_TUTOR}}! 💚\n\nO horário de {{NOME_PET}} foi agendado com sucesso! 🐾\n\n📅 Data: {{DATA_AGENDAMENTO}}\n⏰ Horário: {{HORARIO_AGENDAMENTO}}\n🛁 Serviços: {{SERVICOS}}\n\nEstamos ansiosos esperando por vocês! 🧡',
   exemplos:{ NOME_TUTOR:'Mariana', NOME_PET:'Luna', DATA_AGENDAMENTO:'03/12/2026', HORARIO_AGENDAMENTO:'09:00', SERVICOS:'Banho e tosa' } }
-assert.equal(EVENTOS_META_EDITORIAIS.length,5)
+assert.equal(EVENTOS_META_EDITORIAIS.length,8)
 const eventoTaxi = 'COMPROVANTE_AGENDAMENTO_TAXIDOG'
 assert.ok(EVENTOS_META_EDITORIAIS.some(e=>e.codigo===eventoTaxi))
 const taxi = {...exemplo, id:'00000000-0000-0000-0000-000000000002', evento:eventoTaxi, versao:1,
@@ -31,3 +31,51 @@ assert.throws(()=>prepararRevisaoMeta({...exemplo,texto:'Olá {{NOME_TUTOR}'},ev
 assert.throws(()=>prepararRevisaoMeta({...exemplo,texto:'x'.repeat(1025)},evento,2),/CORPO_INVALIDO/)
 assert.throws(()=>prepararRevisaoMeta(null,evento,2),/VERSAO_PUBLICADA_OBRIGATORIA/)
 console.log('PASS — 18 verificações de versão, texto, ordem de parâmetros e bloqueios.')
+
+const propostasPacotes = [
+  {
+    "evento": "PACOTE_ATIVADO",
+    "nome": "Pacote ativado",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi ativado com pagamento confirmado.\n\n📅 Início do ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!",
+    "exemplos": {
+      "NOME_TUTOR": "Mariana",
+      "NOME_PACOTE": "Banho semanal",
+      "NOME_PET": "Luna",
+      "DATA_INICIO_CICLO": "04/12/2026"
+    }
+  },
+  {
+    "evento": "PACOTE_RENOVADO",
+    "nome": "Pacote renovado",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi renovado com pagamento confirmado.\n\n📅 Início do novo ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!",
+    "exemplos": {
+      "NOME_TUTOR": "Mariana",
+      "NOME_PACOTE": "Banho semanal",
+      "NOME_PET": "Luna",
+      "DATA_INICIO_CICLO": "04/12/2026"
+    }
+  },
+  {
+    "evento": "ULTIMO_BANHO_PACOTE",
+    "nome": "Último banho do pacote",
+    "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO último banho do pacote de {{NOME_PET}} foi concluído!\n\n📋 *Resumo do pacote*\n• Pacote: {{NOME_PACOTE}}\n• Banhos utilizados: {{BANHOS_UTILIZADOS}} de {{TOTAL_BANHOS_PACOTE}}\n• Banhos restantes: {{BANHOS_RESTANTES}}\n\nAgradecemos pela confiança!",
+    "exemplos": {
+      "NOME_TUTOR": "Ana",
+      "NOME_PET": "Thor",
+      "NOME_PACOTE": "Banho semanal",
+      "BANHOS_UTILIZADOS": "4",
+      "TOTAL_BANHOS_PACOTE": "4",
+      "BANHOS_RESTANTES": "0"
+    }
+  }
+]
+for (const [i, proposta] of propostasPacotes.entries()) {
+  assert.ok(EVENTOS_META_EDITORIAIS.some(e => e.codigo === proposta.evento))
+  const m = { id: '00000000-0000-0000-0000-00000000000' + (i+3), evento: proposta.evento, versao: 1, texto: proposta.texto, exemplos: proposta.exemplos }
+  const revisao = prepararRevisaoMeta(m, proposta.evento, 1)
+  assert.deepEqual(revisao.parametros.map(p => p.tag), [...proposta.texto.matchAll(/\{\{([A-Z_]+)\}\}/g)].map(x=>x[1]))
+  assert.equal(revisao.parametros[0].tag, 'NOME_TUTOR')
+  assert.ok(revisao.parametros.every(p => p.exemplo.trim()))
+  assert.throws(() => prepararRevisaoMeta({...m, exemplos:{}}, proposta.evento, 1), /TAG_INCOMPATIVEL/)
+}
+console.log('PASS — três novos modelos e ordem de parâmetros.')
