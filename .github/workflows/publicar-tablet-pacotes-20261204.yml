@@ -1,0 +1,97 @@
+# Candidata única, autorizada pelo proprietário; preserva o ambiente protegido publicacao-comercial.
+# Não altera Coolify, não envia WhatsApp, não instala migrations.
+name: Publicar tablet e mensageria 20261204
+
+on:
+  push:
+    branches: ['release/tablet-whatsapp-pacotes-20261204']
+    paths: ['.github/workflows/publicar-tablet-pacotes-20261204.yml']
+
+concurrency:
+  group: publicacao-tablet-pacotes-20261204
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    if: github.repository == 'kazapet6/kaza-pet-manager'
+    uses: ./.github/workflows/validar-imagens.yml
+
+  editorial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f389003d6ba94e0bebb0b96d593aad4c4a00af2f
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+      - run: node --experimental-strip-types frontend/src/mensageria/testesModelosMetaEditorial.mjs
+  publicar:
+    needs: [validar, editorial]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: publicacao-comercial
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGEM: ghcr.io/kazapet6/kaza-pet-manager/comercial
+      SHA_APROVADO: f389003d6ba94e0bebb0b96d593aad4c4a00af2f
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_MENSAGERIA_PRODUCAO_LEITURA: ${{ vars.VITE_MENSAGERIA_PRODUCAO_LEITURA }}
+      VITE_MENSAGERIA_PRODUCAO_EMPRESA: ${{ vars.VITE_MENSAGERIA_PRODUCAO_EMPRESA }}
+      VITE_MENSAGERIA_PRODUCAO_UNIDADE: ${{ vars.VITE_MENSAGERIA_PRODUCAO_UNIDADE }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: f389003d6ba94e0bebb0b96d593aad4c4a00af2f
+      - name: Construir e verificar a imagem comercial
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SHA_APROVADO" ]]
+          : "${VITE_SUPABASE_URL:?}" "${VITE_SUPABASE_PUBLISHABLE_KEY:?}"
+          : "${VITE_MENSAGERIA_PRODUCAO_LEITURA:?}"
+          if [[ "$VITE_MENSAGERIA_PRODUCAO_LEITURA" == true ]]; then
+            : "${VITE_MENSAGERIA_PRODUCAO_EMPRESA:?}" "${VITE_MENSAGERIA_PRODUCAO_UNIDADE:?}"
+          elif [[ "$VITE_MENSAGERIA_PRODUCAO_LEITURA" != false ]]; then
+            exit 1
+          fi
+          referencia="$IMAGEM:$SHA_APROVADO"
+          docker build --platform linux/amd64 --file Dockerfile.production --tag "$referencia" \
+            --label "org.opencontainers.image.revision=$SHA_APROVADO" \
+            --build-arg VITE_SUPABASE_URL --build-arg VITE_SUPABASE_PUBLISHABLE_KEY \
+            --build-arg VITE_MENSAGERIA_PRODUCAO_LEITURA --build-arg VITE_MENSAGERIA_PRODUCAO_EMPRESA \
+            --build-arg VITE_MENSAGERIA_PRODUCAO_UNIDADE .
+          container=$(docker run --detach --network none "$referencia")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for tentativa in {1..24}; do
+            if [[ $(docker inspect --format '{{.State.Health.Status}}' "$container") == healthy ]]; then
+              docker exec "$container" wget -q -O /dev/null http://127.0.0.1/
+              docker exec "$container" wget -q -O /dev/null http://127.0.0.1/healthz
+              exit 0
+            fi
+            sleep 5
+          done
+          docker inspect --format '{{json .State.Health}}' "$container"
+          exit 1
+      - name: Publicar no GHCR e registrar o digest
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          referencia="$IMAGEM:$SHA_APROVADO"
+          docker push "$referencia"
+          digest=$(docker buildx imagetools inspect "$referencia" --format '{{json .Manifest}}' | jq -er '.digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'Commit `%s`\n\nImagem `%s@%s`\n' "$SHA_APROVADO" "$IMAGEM" "$digest" >> "$GITHUB_STEP_SUMMARY"
