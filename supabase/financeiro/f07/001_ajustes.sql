@@ -184,7 +184,7 @@ begin
  if not found or rec.credito_gerado<>0 or rec.credito_utilizado<>0 or rec.bruto_centavos<>r.centavos or r.data_efetiva<rec.data_efetiva
  or exists(select 1 from financeiro_interno.estornos_recebimento e where e.recebimento_id=rec.id)
  or exists(select 1 from financeiro_interno.vinculos_recebimento_comercial v where v.recebimento_id=rec.id)
- or exists(select 1 from financeiro_interno.baixas_receber b join financeiro_interno.obrigacoes_receber o on o.id=b.obrigacao_id where b.recebimento_id=rec.id and o.origem_tipo='ciclo')
+ or exists(select 1 from financeiro_interno.baixas_receber b join financeiro_interno.obrigacoes_receber obrig on obrig.id=b.obrigacao_id where b.recebimento_id=rec.id and obrig.origem_tipo='ciclo')
  or exists(select 1 from financeiro_interno.recebimento_formas f where f.recebimento_id=rec.id and f.forma in ('debito','credito'))
  then raise exception using errcode='55000',message='FINANCEIRO_ESTORNO_COMPLEXO_REVISAR'; end if;
  select count(*) into n from financeiro_interno.partidas where lancamento_id=rec.lancamento_id;
