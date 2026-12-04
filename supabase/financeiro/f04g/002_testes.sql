@@ -56,6 +56,21 @@ begin
  -- T08 histórico comercial original e ausência de dívida pelo serviço não realizado.
  if (select count(*) from public.atendimento_recebimentos where atendimento_id in (a1,a2))<>2
  or exists(select 1 from financeiro_interno.obrigacoes_receber where origem_id in (a1,a2)) then raise exception 'F04G T08';end if;
+ -- T11 crédito liberado não pode ser consumido retroativamente.
+ declare o uuid;
+ begin
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c1,'atendimento',gen_random_uuid(),clock_timestamp()-interval '1 day',dia-1,100);
+ begin
+ perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c1,dia-1,'[]',100,array[o]);
+ raise exception 'F04G T11';
+ exception when invalid_parameter_value then if sqlerrm<>'FINANCEIRO_CREDITO_RETROATIVO_EM_REVISAO' then raise; end if;end;
+ end;
+ -- T12 não reabrir atendimento cujo adiantamento foi liquidado.
+ begin
+ update public.atendimentos set status='agendado' where id=a1;
+ raise exception 'F04G T12';
+ exception when object_not_in_prerequisite_state or check_violation or raise_exception then
+ if sqlerrm='F04G T12' then raise; end if;end;
  -- T09 sem permissão não pode cancelar.
  perform set_config('request.jwt.claims','{}',true);
  begin
@@ -66,6 +81,6 @@ begin
  if has_function_privilege('authenticated','financeiro_interno.cancelar_avulso_adiantado_f04g(uuid,uuid,uuid,text,text,uuid,text)','EXECUTE')
  or has_table_privilege('authenticated','financeiro_interno.cancelamentos_adiantamento','INSERT') then raise exception 'F04G T10';end if;
  set constraints all immediate;
- raise notice 'PASS F04G T01-T10';
+ raise notice 'PASS F04G T01-T12';
 end
 $t$;
