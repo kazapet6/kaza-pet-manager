@@ -19,7 +19,7 @@ import type { Pet } from '../types/Pet.ts'
 import { buscarClientes, construirEntradaNovoAgendamento, criarControleConsultas, diasDoCalendario, deslocarMes, petsDoCliente } from './novoAgendamento.ts'
 import { horario, type ContextoGrade } from './gradeTemporal.ts'
 
-type Props = { aberto: boolean; dataInicial: string; contextoInicial?: ContextoGrade; onClose: () => void; onConfirmado: (data: string) => Promise<void> }
+type Props = { aberto: boolean; dataInicial: string; contextoInicial?: ContextoGrade; onClose: () => void; onConfirmado: (data: string, origem?: 'pacote') => Promise<void> }
 type EtapaFluxo = 1 | 2 | 3 | 4 | 5 | 6
 type ModalidadeSelecionada = '' | 'sem_transporte' | 'taxidog'
 type AgendaContextType = ContextType<typeof AgendaContext>
@@ -191,7 +191,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
         ? <RodapeConfirmacao pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} data={data} voltar={voltar} confirmando={confirmando} podeConfirmar={preco.status === 'pronto'} confirmar={() => void confirmar()} />
         : <Rodape etapa={etapa === 5 ? 4 : etapa} mostrarAvisoValor={etapa === 5} cliente={cliente} pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} data={data} opcao={modalidade === 'taxidog' ? null : opcao} voltar={voltar} avancar={avancar} cancelar={onClose} podeAvancar={Boolean(etapa === 1 ? cliente : etapa === 2 ? pet : etapa === 3 ? servicoIds.length : etapa === 4 ? funcionarioResponsavelId && (modalidade === 'sem_transporte' || (modalidade === 'taxidog' && cicloTaxidogId)) : etapa === 5 ? opcao : false)} />)}
     </div>
-    {vendaPacoteAberta && <Venda clientes={sistema.clientes} pets={sistema.pets} pacotes={pacotesVenda} clienteInicialId={clienteId} petInicialId={petId} onClose={() => setVendaPacoteAberta(false)} onCreated={async () => {setVendaPacoteAberta(false); await onConfirmado(data); onClose()}} />}
+    {vendaPacoteAberta && <Venda clientes={sistema.clientes} pets={sistema.pets} pacotes={pacotesVenda} clienteInicialId={clienteId} petInicialId={petId} onClose={() => setVendaPacoteAberta(false)} onCreated={contrato => { setVendaPacoteAberta(false); void onConfirmado(contrato.dataAncora, 'pacote') }} />}
   </Modal></>
 }
 

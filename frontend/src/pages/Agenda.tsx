@@ -73,7 +73,13 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
       if (consulta === detalheConsulta.current) setDetalhe(atual => atual?.id === item.id ? { ...atual, financeiro: financeiroDaResposta(resposta) } : atual)
     } catch { /* O detalhe permanece acessível quando o financeiro está indisponível. */ }
   }
-  async function concluirNovoAgendamento(dataConfirmada: string) {
+  async function concluirNovoAgendamento(dataConfirmada: string, origem?: 'pacote') {
+    if (origem === 'pacote') {
+      setNovoAberto(false)
+      const atualizada = await carregar(dataConfirmada)
+      setSucesso(atualizada ? 'Pacote vendido. Agenda atualizada.' : 'Pacote vendido. Atualize a Agenda para consultar os atendimentos.')
+      return
+    }
     const atualizada = await carregar(dataConfirmada)
     if (!atualizada) throw new Error('Agenda não atualizada após confirmação.')
     setNovoAberto(false)

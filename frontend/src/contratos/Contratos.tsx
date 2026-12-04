@@ -316,7 +316,7 @@ export function Venda({
   petInicialId?: string;
 }) {
   const agenda=useContext(AgendaContext);
-  const [etapa, setEtapa] = useState(1),
+  const [etapa, setEtapa] = useState(() => pets.some(p => p.id === petInicialId && p.clienteId === clienteInicialId) ? 2 : 1),
     [clienteId, setClienteId] = useState(clienteInicialId),
     [petId, setPetId] = useState(petInicialId),
     [pacote, setPacote] = useState<Pacote | null>(null),
@@ -343,7 +343,7 @@ export function Venda({
     [materializacaoPendente,setMaterializacaoPendente]=useState<{contrato:ContratoResumo;cicloId:string}|null>(null),
     [chave] = useState(() => crypto.randomUUID());
   const sequenciaConsulta=useRef(0);
-  useEffect(()=>{if(clienteInicialId && petInicialId && pets.some(p=>p.id===petInicialId && p.clienteId===clienteInicialId))setEtapa(2)},[clienteInicialId,petInicialId,pets]);
+
   const cliente = clientes.find((c) => c.id === clienteId),
     pet = pets.find((p) => p.id === petId),
     petsCliente = pets.filter((p) => p.clienteId === clienteId),
