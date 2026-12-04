@@ -2417,19 +2417,21 @@ img {
   .novo-barra-servicos-acoes { flex: 1 1 100%; }
 }
 /* Tablet: preserve the desktop customer/pet toolbar with touch-friendly actions. */
-@container (min-width: 441px) and (max-width: 1024px) {
-  .novo-barra-servicos { flex-wrap: wrap; align-items: stretch; }
-  .novo-barra-servicos-identidade { flex: 1 1 100%; width: 100%; }
-  .novo-barra-servicos-acoes {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    flex: 1 1 100%; width: 100%; gap: 8px;
-  }
-  .novo-barra-servicos-acoes button {
-    width: 100%; min-width: 0; min-height: 48px; padding: 10px 8px;
-    text-align: center; white-space: normal;
-  }
-  .novo-barra-servicos-acoes .novo-barra-servicos-venda {
-    max-width: none; text-align: center;
+@media (pointer: coarse) {
+  @container (min-width: 441px) and (max-width: 1024px) {
+    .novo-barra-servicos { flex-wrap: wrap; align-items: stretch; }
+    .novo-barra-servicos-identidade { flex: 1 1 100%; width: 100%; }
+    .novo-barra-servicos-acoes {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      flex: 1 1 100%; width: 100%; gap: 8px;
+    }
+    .novo-barra-servicos-acoes button {
+      width: 100%; min-width: 0; min-height: 48px; padding: 10px 8px;
+      text-align: center; white-space: normal;
+    }
+    .novo-barra-servicos-acoes .novo-barra-servicos-venda {
+      max-width: none; text-align: center;
+    }
   }
 }
 @container (max-width: 440px) {
