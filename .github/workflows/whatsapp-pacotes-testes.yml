@@ -1,0 +1,27 @@
+name: WhatsApp pacotes - testes isolados
+on:
+  push:
+    branches:
+      - feature/whatsapp-pacotes-20261204
+    paths:
+      - 'src/whatsapp/**'
+      - 'tests/whatsapp-pacote*.test.mjs'
+      - '.github/workflows/whatsapp-pacotes-testes.yml'
+  pull_request:
+    paths:
+      - 'src/whatsapp/**'
+      - 'tests/whatsapp-pacote*.test.mjs'
+      - '.github/workflows/whatsapp-pacotes-testes.yml'
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Executar testes de pacote
+        run: node --test tests/whatsapp-pacote*.test.mjs
