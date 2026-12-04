@@ -90,7 +90,7 @@ $$;
 -- API somente de ações enumeradas; o cadastro de dívida nunca é público.
 create function financeiro_interno.receber_operacoes_f08c(p_acao text,p_dados jsonb)
 returns jsonb language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
-declare s uuid; u uuid; c text; q text; v_itens jsonb; v_contas jsonb; v_mais boolean; v_cursor text; sel uuid[];
+declare s uuid; u uuid; c text; q text; v_itens jsonb; v_contas jsonb; v_mais boolean; v_cursor text; sel uuid[]; g financeiro_interno.recebimentos_agrupados%rowtype; nome text; estornado boolean;
 begin
  if auth.uid() is null then raise exception using errcode='42501',message='FINANCEIRO_SEM_PERMISSAO'; end if;
  select escopo_id into s from financeiro_interno.corte_comercial where singleton;
@@ -128,6 +128,22 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('id',id,'nome',nome) order by nome,id),'[]'::jsonb) into v_contas
  from financeiro_interno.contas where escopo_id=s and natureza='ativo' and classificacao='disponivel';
  return jsonb_build_object('contas',v_contas);
+ when 'recibo' then
+ u:=financeiro_interno.exigir_permissao(s,'receber.consultar');
+ select * into g from financeiro_interno.recebimentos_agrupados where escopo_id=s and id=(p_dados->>'id')::uuid;
+ if not found then raise exception using errcode='22023',message='FINANCEIRO_RECIBO_INEXISTENTE'; end if;
+ select x.nome into strict nome from public.clientes x where x.id=g.cliente_id;
+ select coalesce(jsonb_agg(jsonb_build_object('obrigacaoId',b.id,'pet',p.nome,'vencimento',b.vencimento,'valor',i->>'centavos')
+ order by ord),'[]'::jsonb) into v_itens
+ from jsonb_array_elements(g.resultado->'itens') with ordinality as t(i,ord)
+ join financeiro_interno.obrigacoes_receber b on b.id=(i->>'obrigacaoId')::uuid and b.escopo_id=s and b.cliente_id=g.cliente_id
+ left join public.atendimentos a on a.id=b.origem_id left join public.pets p on p.id=a.pet_id;
+ if jsonb_array_length(v_itens)<>jsonb_array_length(g.resultado->'itens') then raise exception 'FINANCEIRO_RECIBO_INCONSISTENTE'; end if;
+ estornado:=exists(select 1 from financeiro_interno.estornos_recebimento e where e.escopo_id=s
+ and (e.recebimento_id=(g.resultado->>'creditoReciboId')::uuid or e.recebimento_id in
+ (select (x->>'recebimentoId')::uuid from jsonb_array_elements(g.resultado->'itens') x)));
+ return jsonb_build_object('id',g.id,'cliente',nome,'dataEfetiva',g.intencao->>'data','forma',g.intencao->>'forma',
+ 'bruto',g.resultado->>'bruto','baixado',g.resultado->>'baixado','creditoGerado',g.resultado->>'creditoGerado','itens',v_itens,'possuiEstorno',estornado);
  when 'receber' then
  u:=financeiro_interno.exigir_permissao(s,'receber.registrar');
  if p_dados ? 'selecao' and jsonb_typeof(p_dados->'selecao') is distinct from 'null' then
