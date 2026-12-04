@@ -21,7 +21,7 @@ create table financeiro_interno.solicitacoes_ajuste (
  justificativa text not null check(length(btrim(justificativa)) between 5 and 500),
  solicitado_por uuid not null references auth.users(id), solicitado_em timestamptz not null default clock_timestamp(),
  unique(escopo_id,id),
- check((acao='reabrir_periodo' and centavos is null) or (acao<>'reabrir_periodo' and centavos between 1 and 1000000000000))
+ check((acao='reabrir_periodo' and centavos is null) or (acao<>'reabrir_periodo' and centavos is not null and centavos between 1 and 1000000000000))
 );
 create table financeiro_interno.provas_admin_f07 (
  id uuid primary key, escopo_id uuid not null, solicitacao_id uuid not null,
@@ -151,7 +151,7 @@ begin
  if not found then raise exception using errcode='22023',message='FINANCEIRO_AJUSTE_INEXISTENTE'; end if;
  select * into x from financeiro_interno.execucoes_ajuste where escopo_id=p_escopo and solicitacao_id=r.id;
  if found then
- if x.prova_id<>p_prova or x.executado_por<>u then raise exception using errcode='42501',message='FINANCEIRO_PROVA_INVALIDA'; end if;
+ if x.prova_id is distinct from p_prova or x.executado_por is distinct from u then raise exception using errcode='42501',message='FINANCEIRO_PROVA_INVALIDA'; end if;
  return jsonb_build_object('id',r.id,'reutilizado',true,'lancamento',x.lancamento_id); end if;
  select * into p from financeiro_interno.provas_admin_f07 where escopo_id=p_escopo and solicitacao_id=r.id and id=p_prova and aprovador_id=u
  and verificada_em>=r.solicitado_em and verificada_em<=clock_timestamp() and expira_em>clock_timestamp();
