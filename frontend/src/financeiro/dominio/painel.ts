@@ -1,5 +1,5 @@
 // Contrato de leitura do painel F08. Centavos chegam como texto decimal exato.
-const chaves = ['bruto','taxas','estornos','liquido','despesasPagas','resultadoCaixa','saldoGerencial','receber','atrasado','pagar','previsto30Dias','creditoClientes','cartaoAConciliar','receitaCompetencia','despesaCompetencia','resultadoCompetencia','receitaDiferida'] as const
+const chaves = ['bruto','taxas','estornos','liquido','despesasPagas','resultadoCaixa','saldoGerencial','receber','atrasado','pagar','previsto30Dias','creditoClientes','adiantamentosClientes','cartaoAConciliar','receitaCompetencia','despesaCompetencia','resultadoCompetencia','receitaDiferida'] as const
 export type ChaveMonetaria = typeof chaves[number]
 export type PainelFinanceiro = Record<ChaveMonetaria, string> & {
   inicio: string; fim: string; abertura: string; dreParcial: boolean
