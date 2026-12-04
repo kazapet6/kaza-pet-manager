@@ -19,7 +19,7 @@ begin
  perdas:=financeiro_interno.criar_conta(s,'PERDAS_CREDITO','Perdas','despesa','resultado');
  descontos:=financeiro_interno.criar_conta(s,'DESCONTOS_CONCEDIDOS','Descontos','despesa','resultado');
  perform financeiro_interno.criar_conta(s,'CREDITO_CLIENTES','Crédito','passivo','credito_cliente');
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,5500);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,5500);
  r:=financeiro_interno.receber_cliente(s,chave,c,dia,jsonb_build_array(jsonb_build_object('contaId',caixa,'forma','pix','centavos',5500)),0,array[o]);
  id_rec:=(r->>'id')::uuid;
  a:=gen_random_uuid(); prova:=gen_random_uuid();
@@ -66,7 +66,7 @@ begin
  -- T07: fechamento e bloqueio de novo lançamento retroativo.
  perform financeiro_interno.fechar_periodo_f07(s,f,dia-1,dia-1);
  begin
- perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,100);
+ perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,100);
  raise exception 'F07 T07';
  exception when object_not_in_prerequisite_state then
  if sqlerrm<>'FINANCEIRO_PERIODO_FECHADO' then raise; end if; end;
@@ -80,7 +80,7 @@ begin
  insert into financeiro_interno.provas_admin_f07(id,escopo_id,solicitacao_id,aprovador_id,verificada_em,expira_em)
  values(prova,s,a,u,clock_timestamp(),clock_timestamp()+interval '4 minutes');
  perform financeiro_interno.executar_ajuste_f07(s,a,prova);
- o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,100);
+ o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,100);
  if o2 is null then raise exception 'F07 T08'; end if;
  -- T09: não executar devoluções sem integração aprovada.
  a:=gen_random_uuid(); prova:=gen_random_uuid();
