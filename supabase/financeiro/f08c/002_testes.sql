@@ -81,6 +81,10 @@ begin
  -- T08 repetição de grupo não duplica mesmo após quitar todos.
  r2:=public.financeiro_receber_f08c('receber',jsonb_build_object('chave',k,'clienteId',c,'contaId',caixa,'forma','pix','data',dia,'centavos',total-100+500));
  if not (r2->>'reutilizado')::boolean or r2->'itens'<>r->'itens' then raise exception 'F08C T08'; end if;
+ -- T16 comprovante consolidado: valor, baixas, excedente e privacidade.
+ r2:=public.financeiro_receber_f08c('recibo',jsonb_build_object('id',k));
+ if r2->>'bruto'<>(total-100+500)::text or r2->>'baixado'<>(total-100)::text or r2->>'creditoGerado'<>'500'
+ or jsonb_array_length(r2->'itens')<>2 or (r2->>'possuiEstorno')::boolean or r2 ? 'telefone' or r2 ? 'cpf' then raise exception 'F08C T16 %',r2; end if;
  -- T09 chave alterada rejeitada.
  begin
  perform financeiro_interno.receber_agrupado_f08c(s,k,c,caixa,'pix',dia,total+500,null);
@@ -126,6 +130,6 @@ begin
  if has_function_privilege('anon','public.financeiro_receber_f08c(text,jsonb)','EXECUTE')
  or has_function_privilege('service_role','public.financeiro_receber_f08c(text,jsonb)','EXECUTE')
  or has_function_privilege('authenticated','financeiro_interno.receber_agrupado_f08c(uuid,uuid,text,uuid,text,date,bigint,uuid[])','EXECUTE') then raise exception 'F08C ACL'; end if;
- raise notice 'PASS F08C T01-T15';
+ raise notice 'PASS F08C T01-T16';
 end
 $t$;
