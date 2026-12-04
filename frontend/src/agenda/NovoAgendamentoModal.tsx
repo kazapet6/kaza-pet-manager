@@ -170,7 +170,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
 
   const carregando = sistema.carregando || agenda.carregandoAgenda
   const erroCatalogo = sistema.erro || agenda.erroAgenda
-  return <Modal aberto={aberto} titulo={<span className="novo-agendamento-titulo"><strong>Novo agendamento</strong><small>Crie um novo atendimento</small></span>} onClose={confirmando ? () => undefined : onClose} maxWidth="min(92vw, 1180px)" className="novo-agendamento-modal">
+  return <><Modal aberto={aberto && !vendaPacoteAberta} titulo={<span className="novo-agendamento-titulo"><strong>Novo agendamento</strong><small>Crie um novo atendimento</small></span>} onClose={confirmando ? () => undefined : onClose} maxWidth="min(92vw, 1180px)" className="novo-agendamento-modal">
     <div className="novo-agendamento">
       <ResumoLateral etapa={etapa} cliente={cliente} pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} modalidade={modalidade} cicloNome={ciclos.find((item) => item.id === cicloTaxidogId)?.nome} funcionarioNome={agenda.funcionarios.find((item)=>item.id===funcionarioResponsavelId)?.nome} data={data} opcao={opcao} />
       <main className="novo-agendamento-principal">
@@ -192,7 +192,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
         : <Rodape etapa={etapa === 5 ? 4 : etapa} mostrarAvisoValor={etapa === 5} cliente={cliente} pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} data={data} opcao={modalidade === 'taxidog' ? null : opcao} voltar={voltar} avancar={avancar} cancelar={onClose} podeAvancar={Boolean(etapa === 1 ? cliente : etapa === 2 ? pet : etapa === 3 ? servicoIds.length : etapa === 4 ? funcionarioResponsavelId && (modalidade === 'sem_transporte' || (modalidade === 'taxidog' && cicloTaxidogId)) : etapa === 5 ? opcao : false)} />)}
     </div>
     {vendaPacoteAberta && <Venda clientes={sistema.clientes} pets={sistema.pets} pacotes={pacotesVenda} clienteInicialId={clienteId} petInicialId={petId} onClose={() => setVendaPacoteAberta(false)} onCreated={async () => {setVendaPacoteAberta(false); await onConfirmado(data); onClose()}} />}
-  </Modal>
+  </Modal></>
 }
 
 function ResumoLateral({ etapa, cliente, pet, servicos, modalidade, cicloNome, funcionarioNome, data, opcao }: { etapa: EtapaFluxo; cliente?: Cliente; pet?: Pet; servicos: string[]; modalidade: ModalidadeSelecionada; cicloNome?: string; funcionarioNome?: string; data: string; opcao: OpcaoDisponibilidade | null }) {
