@@ -69,7 +69,7 @@ begin
  if legado=v and not exists(select 1 from public.atendimento_recebimentos r join financeiro_interno.recebimentos_capturados f on f.origem_tipo='atendimento' and f.origem_id=r.id where r.atendimento_id=a.id) then return null; end if;
  select cliente_id into strict c from public.grupos_agendamento where id=a.grupo_agendamento_id;
  if v is null or v<0 or legado<>0 or not exists(select 1 from financeiro_interno.obrigacoes_receber o
- where o.escopo_id=s and o.origem_tipo='atendimento' and o.origem_id=a.id and o.cliente_id=c and o.centavos=v*100 and o.ocorrido_em=a.concluido_em)
+ where o.escopo_id=s and o.origem_tipo='atendimento' and o.origem_id=a.id and o.cliente_id=c and o.centavos=v*100 and o.ocorrido_em=a.concluido_em and o.vencimento=(a.concluido_em at time zone 'America/Sao_Paulo')::date+1)
  then raise exception using errcode='55000',message='FINANCEIRO_CONCLUSAO_SEM_OBRIGACAO_INTEGRADA'; end if;
  return null;
 end
