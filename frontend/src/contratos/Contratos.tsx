@@ -298,26 +298,30 @@ function Estado({
   );
 }
 
-function Venda({
+export function Venda({
   clientes,
   pets,
   pacotes,
   onClose,
   onCreated,
+  clienteInicialId = '',
+  petInicialId = '',
 }: {
   clientes: { id: string; nome: string }[];
   pets: { id: string; clienteId: string; nome: string; porte: string | null }[];
   pacotes: Pacote[];
   onClose: () => void;
   onCreated: (c: ContratoResumo) => void;
+  clienteInicialId?: string;
+  petInicialId?: string;
 }) {
   const agenda=useContext(AgendaContext);
-  const [etapa, setEtapa] = useState(1),
-    [clienteId, setClienteId] = useState(""),
-    [petId, setPetId] = useState(""),
+  const [etapa, setEtapa] = useState(() => pets.some(p => p.id === petInicialId && p.clienteId === clienteInicialId) ? 2 : 1),
+    [clienteId, setClienteId] = useState(clienteInicialId),
+    [petId, setPetId] = useState(petInicialId),
     [pacote, setPacote] = useState<Pacote | null>(null),
     [sim, setSim] = useState<SimulacaoPacote | null>(null),
-    [busca, setBusca] = useState(""),
+    [busca, setBusca] = useState(clientes.find(c=>c.id===clienteInicialId)?.nome ?? ""),
     [calculando, setCalculando] = useState(false),
     [valor, setValor] = useState(0),
     [ajustar, setAjustar] = useState(false),
@@ -339,6 +343,7 @@ function Venda({
     [materializacaoPendente,setMaterializacaoPendente]=useState<{contrato:ContratoResumo;cicloId:string}|null>(null),
     [chave] = useState(() => crypto.randomUUID());
   const sequenciaConsulta=useRef(0);
+
   const cliente = clientes.find((c) => c.id === clienteId),
     pet = pets.find((p) => p.id === petId),
     petsCliente = pets.filter((p) => p.clienteId === clienteId),
