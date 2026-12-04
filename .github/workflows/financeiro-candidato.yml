@@ -1,0 +1,46 @@
+name: Financeiro - validacao candidata (sem deploy)
+on:
+  push:
+    branches: [feature/financeiro-f01-20261203]
+permissions:
+  contents: read
+concurrency:
+  group: financeiro-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test:
+    if: github.ref == 'refs/heads/feature/financeiro-f01-20261203'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias travadas
+        run: npm ci --no-audit --no-fund
+      - name: Compilar frontend sem credenciais reais
+        env:
+          VITE_SUPABASE_URL: https://example.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: build-only-no-network
+        run: npm run build
+      - name: Testes financeiros
+        run: |
+          node --experimental-strip-types src/financeiro/dominio/testesFundacao.ts
+          node --experimental-strip-types src/financeiro/dominio/testesPainel.ts
+      - name: Regressao comercial
+        run: |
+          npm run test:agenda
+          npm run test:novo-agendamento
+          npm run test:status-atendimento
+          npm run test:conclusao
+          npm run test:contratos
+          npm run test:creditos
+          npm run test:materializacao
