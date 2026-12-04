@@ -18,7 +18,7 @@ begin
  perform financeiro_interno.criar_conta(s,'CONTAS_RECEBER','Receber','ativo','a_receber');
  perform financeiro_interno.criar_conta(s,'RECEITA_SERVICOS','Serviços','receita','resultado');
  perform financeiro_interno.criar_conta(s,'CREDITO_CLIENTES','Crédito','passivo','credito_cliente');
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,17600);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,17600);
  -- T01 cartão sem taxa não é aceito.
  begin
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,jsonb_build_array(jsonb_build_object('contaId',banco,'forma','credito','centavos',17600)),0,array[o]);
@@ -50,7 +50,7 @@ begin
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=banco)<>16984 then raise exception 'F06 T06'; end if;
  -- T07/T08 ajuste manual com justificativa e pagamento combinado.
  perform financeiro_interno.configurar_taxa_f06(s,gen_random_uuid(),'debito',dia,200,0,0);
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,5500);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,5500);
  begin
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,jsonb_build_array(jsonb_build_object('contaId',banco,'forma','debito','centavos',5500,'taxaCentavos',50)),0,array[o]);
  raise exception 'F06 T07';
