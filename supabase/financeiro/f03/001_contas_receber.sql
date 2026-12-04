@@ -261,7 +261,7 @@ $$;
 -- Defesa adicional: no COMMIT, recibo, formas e baixas precisam fechar.
 -- A API futura deverá preservar o lock do escopo; escrita direta permanece vedada.
 create function financeiro_interno.conferir_recebimento_f03()
-returns trigger language plpgsql set search_path='' as $
+returns trigger language plpgsql set search_path='' as $$
 declare rid uuid; r financeiro_interno.recebimentos_clientes%rowtype; f numeric; b numeric;
 begin
  if tg_table_name='recebimentos_clientes' then rid:=new.id; else rid:=new.recebimento_id; end if;
@@ -278,7 +278,7 @@ begin
  then raise exception using errcode='23514',message='FINANCEIRO_SALDO_CLIENTE_INCONSISTENTE'; end if;
  return null;
 end
-$;
+$$;
 create constraint trigger f03_conferir_recebimento after insert on financeiro_interno.recebimentos_clientes deferrable initially deferred
  for each row execute function financeiro_interno.conferir_recebimento_f03();
 create constraint trigger f03_conferir_forma after insert on financeiro_interno.recebimento_formas deferrable initially deferred
