@@ -198,6 +198,12 @@ begin
  if v_bruto+p_credito not between 1 and 1000000000000 then raise exception using errcode='22023',message='FINANCEIRO_TOTAL_INVALIDO'; end if;
  select coalesce(sum(credito_gerado)-sum(credito_utilizado),0) into v_credito from financeiro_interno.recebimentos_clientes where escopo_id=p_escopo and cliente_id=p_cliente;
  if p_credito>v_credito then raise exception using errcode='22023',message='FINANCEIRO_CREDITO_INSUFICIENTE'; end if;
+ -- Não consumir no passado um crédito que só existe no futuro; movimentos
+ -- retroativos de carteira que exigem reordenação devem passar por revisão.
+ if p_credito>0 and exists(select 1 from financeiro_interno.recebimentos_clientes
+  where escopo_id=p_escopo and cliente_id=p_cliente and data_efetiva>p_data
+   and (credito_gerado>0 or credito_utilizado>0))
+ then raise exception using errcode='22023',message='FINANCEIRO_CREDITO_RETROATIVO_EM_REVISAO'; end if;
  if v_selecao is not null and (select count(*) from financeiro_interno.saldos_receber where escopo_id=p_escopo and cliente_id=p_cliente and id=any(v_selecao) and saldo_centavos>0 and (ocorrido_em at time zone 'America/Sao_Paulo')::date<=p_data)<>cardinality(v_selecao)
  then raise exception using errcode='22023',message='FINANCEIRO_SELECAO_INVALIDA'; end if;
  v_restante:=v_bruto+p_credito;
@@ -251,5 +257,34 @@ begin
  return result||jsonb_build_object('creditoDisponivel',coalesce(credito,0));
 end
 $$;
+
+-- Defesa adicional: no COMMIT, recibo, formas e baixas precisam fechar.
+-- A API futura deverá preservar o lock do escopo; escrita direta permanece vedada.
+create function financeiro_interno.conferir_recebimento_f03()
+returns trigger language plpgsql set search_path='' as $
+declare rid uuid; r financeiro_interno.recebimentos_clientes%rowtype; f numeric; b numeric;
+begin
+ if tg_table_name='recebimentos_clientes' then rid:=new.id; else rid:=new.recebimento_id; end if;
+ select * into strict r from financeiro_interno.recebimentos_clientes where id=rid;
+ select coalesce(sum(centavos),0) into f from financeiro_interno.recebimento_formas where recebimento_id=rid;
+ select coalesce(sum(centavos),0) into b from financeiro_interno.baixas_receber where recebimento_id=rid;
+ if f<>r.bruto_centavos or b<>r.baixado_centavos then
+  raise exception using errcode='23514',message='FINANCEIRO_RECEBIMENTO_INCONSISTENTE';
+ end if;
+ if exists(select 1 from financeiro_interno.saldos_receber o
+   where o.escopo_id=r.escopo_id and o.cliente_id=r.cliente_id
+    and (o.saldo_centavos<0 or (o.origem_tipo='ciclo' and o.saldo_centavos not in (0,o.centavos))))
+  or exists(select 1 from financeiro_interno.creditos_clientes c where c.escopo_id=r.escopo_id and c.cliente_id=r.cliente_id and c.saldo_centavos<0)
+ then raise exception using errcode='23514',message='FINANCEIRO_SALDO_CLIENTE_INCONSISTENTE'; end if;
+ return null;
+end
+$;
+create constraint trigger f03_conferir_recebimento after insert on financeiro_interno.recebimentos_clientes deferrable initially deferred
+ for each row execute function financeiro_interno.conferir_recebimento_f03();
+create constraint trigger f03_conferir_forma after insert on financeiro_interno.recebimento_formas deferrable initially deferred
+ for each row execute function financeiro_interno.conferir_recebimento_f03();
+create constraint trigger f03_conferir_baixa after insert on financeiro_interno.baixas_receber deferrable initially deferred
+ for each row execute function financeiro_interno.conferir_recebimento_f03();
+
 revoke all on all tables in schema financeiro_interno from public,anon,authenticated,service_role;
 revoke all on all functions in schema financeiro_interno from public,anon,authenticated,service_role;
