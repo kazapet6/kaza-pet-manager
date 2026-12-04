@@ -21,7 +21,7 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated','app_metadata',jsonb_build_object('role','internal'))::text,true);
  perform set_config('request.jwt.claim.sub','',true);
  insert into financeiro_interno.escopos(empresa_id,unidade_id,nome) values(gen_random_uuid(),gen_random_uuid(),'F04H TESTE') returning id into s;
- insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por) select s,u,x,u from unnest(array['contas.gerir','receber.registrar','receber.consultar','relatorios.consultar']) x;
+ insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por) select s,u,x,u from unnest(array['contas.gerir','receber.registrar','receber.consultar','relatorios.consultar','ajustes.solicitar']) x;
  select x.atendimento_atual_id,i.id,ct.valor_contratado,x.status_atendimento,i.created_at-interval '1 day' into strict a,ci,v,st,corte
  from public.contrato_creditos_contexto_044 x join public.contrato_ciclos i on i.id=x.ciclo_id join public.contratos ct on ct.id=i.contrato_id
  where i.estado in ('reservado','em_andamento') and i.situacao_financeira='pendente' and ct.status='ativo'
@@ -49,6 +49,10 @@ begin
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=rec)<>0 then raise exception 'F04H T06';end if;
  select sum(rt.centavos) into esperado from financeiro_interno.rateios_ciclo rt join public.contrato_creditos_contexto_044 x
  on x.ciclo_id=rt.ciclo_id and x.contrato_item_id=rt.item_id and x.ordinal_no_item=rt.ordinal where rt.ciclo_id=ci and x.atendimento_atual_id=a and x.estado_comercial='reservado';
+ -- I01 prévia antes do consumo: valor total, sem mutação.
+ r:=public.financeiro_previa_cancelamento_ciclo_f04i(ci);
+ if r->>'saldoProporcional'<>(v*100)::bigint::text or r->>'valorConsumido'<>'0' or not (r->>'somentePrevia')::boolean
+ or not (r->>'exigeAprovacao')::boolean then raise exception 'F04I I01';end if;
  -- T07 conclusão comercial real consome crédito e reconhece receita na medida do rateio.
  r:=financeiro_interno.finalizar_atendimento_f04b(s,a,st);
  if r->>'status'<>'atualizado' then raise exception 'F04H T07 conclusão %',r;end if;
@@ -57,6 +61,16 @@ begin
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=dif)<>v*100-esperado
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=caixa)<>v*100
  or not exists(select 1 from financeiro_interno.receitas_consumo_pacote z join public.contrato_credito_eventos e on e.id=z.evento_id where e.atendimento_id=a and e.tipo='atendimento_concluido') then raise exception 'F04H T07 saldos';end if;
+ -- I02 prévia proporcional após o consumo real, sem mudar o caixa.
+ r:=public.financeiro_previa_cancelamento_ciclo_f04i(ci);
+ if (r->>'saldoProporcional')::numeric<>v*100-esperado or (r->>'valorConsumido')::numeric<>esperado
+ or (select saldo_centavos from financeiro_interno.saldos where conta_id=caixa)<>v*100 then raise exception 'F04I I02';end if;
+ -- I03 ciclo inexistente e ACL.
+ begin
+ perform public.financeiro_previa_cancelamento_ciclo_f04i(gen_random_uuid());
+ raise exception 'F04I I03';exception when invalid_parameter_value then null;end;
+ if has_function_privilege('anon','public.financeiro_previa_cancelamento_ciclo_f04i(uuid)','EXECUTE')
+ or has_function_privilege('service_role','public.financeiro_previa_cancelamento_ciclo_f04i(uuid)','EXECUTE') then raise exception 'F04I I03 ACL';end if;
  -- T08 repetição de conclusão não duplica competência.
  r:=financeiro_interno.finalizar_atendimento_f04b(s,a,st);
  if (select saldo_centavos from financeiro_interno.saldos where conta_id=rec)<>esperado then raise exception 'F04H T08';end if;
@@ -67,6 +81,6 @@ begin
  if has_function_privilege('authenticated','financeiro_interno.congelar_rateio_f04h(uuid,uuid)','EXECUTE')
  or has_table_privilege('authenticated','financeiro_interno.receitas_consumo_pacote','INSERT') then raise exception 'F04H T10';end if;
  set constraints all immediate;
- raise notice 'PASS F04H T01-T10';
+ raise notice 'PASS F04H T01-T10 / F04I I01-I03';
 end
 $t$;
