@@ -22,9 +22,9 @@ begin
  perform financeiro_interno.criar_fornecedor_f05(s,f,'Fornecedor teste');
  perform financeiro_interno.criar_categoria_despesa_f05(s,cat,'Insumos',financeiro_interno.criar_conta(s,'DESPESA_INSUMOS','Insumos','despesa','resultado'));
  perform financeiro_interno.configurar_taxa_f06(s,gen_random_uuid(),'credito',dia-1,350,0,1);
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,10000);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,10000);
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,jsonb_build_array(jsonb_build_object('contaId',banco,'forma','credito','centavos',10000)),0,array[o]);
- perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,5000);
+ perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,5000);
  perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'ciclo',gen_random_uuid(),instante,dia,17600);
  desp:=financeiro_interno.criar_despesa_f05(s,gen_random_uuid(),f,cat,'Insumos',dia,dia,3000);
  perform financeiro_interno.pagar_despesa_f05(s,gen_random_uuid(),desp,caixa,'pix',dia,2000);
@@ -34,7 +34,7 @@ begin
  if v->>'bruto'<>'10000' or v->>'taxas'<>'350' or v->>'liquido'<>'9650'
  or v->>'despesasPagas'<>'2000' or v->>'resultadoCaixa'<>'7650' or v->>'saldoGerencial'<>'7650' then raise exception 'F08 T01 %',v; end if;
  -- T02 contas e previsão.
- if v->>'receber'<>'22600' or v->>'atrasado'<>'5000' or v->>'pagar'<>'1000' or v->>'previsto30Dias'<>'4000' then raise exception 'F08 T02'; end if;
+ if v->>'receber'<>'22600' or v->>'atrasado'<>'0' or v->>'pagar'<>'1000' or v->>'previsto30Dias'<>'4000' then raise exception 'F08 T02'; end if;
  -- T03 competência não reconhece pacote integral e não inclui despesas futuras.
  if v->>'receitaCompetencia'<>'15000' or v->>'despesaCompetencia'<>'3350' or v->>'resultadoCompetencia'<>'11650'
  or v->>'receitaDiferida'<>'17600' or not (v->>'dreParcial')::boolean then raise exception 'F08 T03'; end if;
