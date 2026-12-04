@@ -17,7 +17,7 @@ begin
  perform financeiro_interno.criar_conta(s,'CONTAS_RECEBER','Receber','ativo','a_receber');
  perform financeiro_interno.criar_conta(s,'RECEITA_SERVICOS','Receita','receita','resultado');
  perform financeiro_interno.criar_conta(s,'DESCONTOS_CONCEDIDOS','Descontos','despesa','resultado');
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,5500);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,5500);
  perform financeiro_interno.solicitar_ajuste_f07(s,a,'desconto',o,dia,500,'Desconto com senha teste');
  perform financeiro_interno.solicitar_ajuste_f07(s,a2,'desconto',o,dia,100,'Segunda operação teste');
  -- T01 sem senha provisionada não há autorização.
