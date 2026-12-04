@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import type { User } from '@supabase/supabase-js'
 import './App.css'
 import Dashboard from './pages/Dashboard'
+import Financeiro from './pages/Financeiro'
 import Agenda from './pages/Agenda'
 import IconeAgenda from './agenda/IconeAgenda'
 import Clientes from './pages/Clientes'
@@ -179,6 +180,8 @@ function App() {
         return <Contratos contratoInicialId={contratoEmFocoId} onContratoInicialAberto={() => setContratoEmFocoId(null)} />
 
       case 'financeiro':
+        if (import.meta.env.VITE_FINANCEIRO_HML_LEITURA === 'true' &&
+            import.meta.env.VITE_SUPABASE_URL === 'https://jgtctzqieyorhvqxjbpk.supabase.co') return <Financeiro />
         return (
           <section className="panel" style={{ padding: '32px' }}>
             <h2>Financeiro</h2>
