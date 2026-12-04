@@ -10,7 +10,7 @@ begin
  insert into financeiro_interno.escopos(empresa_id,unidade_id,nome) values(gen_random_uuid(),gen_random_uuid(),'F05 TESTE') returning id into s;
  insert into financeiro_interno.escopos(empresa_id,unidade_id,nome) values(gen_random_uuid(),gen_random_uuid(),'OUTRO') returning id into s2;
  insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por)
- select s,u,p,u from unnest(array['contas.gerir','pagar.registrar','pagar.consultar','permissoes.gerir']) as a(p);
+ select s,u,a.permissao,u from unnest(array['contas.gerir','pagar.registrar','pagar.consultar','permissoes.gerir']) as a(permissao);
  insert into financeiro_interno.corte_comercial(escopo_id,ativado_em,ativado_por) values(s,clock_timestamp()-interval '2 days',u);
  caixa:=financeiro_interno.criar_conta(s,'CAIXA','Caixa','ativo','disponivel');
  ap:=financeiro_interno.criar_conta(s,'CONTAS_PAGAR','Pagar','passivo','a_pagar');
