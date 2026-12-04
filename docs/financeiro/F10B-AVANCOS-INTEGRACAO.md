@@ -1,0 +1,30 @@
+# Financeiro V1.0 — F10B: fechamento das lacunas prioritárias
+**NÃO LIBERAR PARA PRODUÇÃO.** Continua a autorização de desenvolvimento e homologação isolada. Nenhum pagamento histórico importado; nenhum corte financeiro, schema, trigger, API, cron, envio ou deploy persistente em produção/HML.
+
+## Entregas versionadas
+- **F04B**: funções privadas de conclusão e recebimento que invocam as RPCs comerciais existentes e fazem a baixa financeira na mesma transação. Ator derivado de auth.uid(); falha na conciliação reverte recibo comercial e captura. Pagamento de ciclo por cartão usa configuração F06. Repetição vincula o recibo existente, não registra outro dinheiro. Atendimento antigo integralmente quitado não abre dívida. Valor legado misto e pagamentos para atendimento/ciclo concluído antes da abertura continuam em revisão.
+- **F04C**: adiantamentos vinculados a atendimento, inclusive cartão. A seleção vazia explícita do motor é privada; deposita dinheiro sem quitar outra obrigação. A carteira disponível exclui valores reservados. Conclusão aplica o adiantamento ao atendimento específico sem nova entrada. Relatório histórico e recibo distinguem adiantamentos e crédito livre. Se valor final inferior ao adiantamento, situação isenta/cancelada ou caso misto legado, completar fluxo de ajuste/devolução antes de ativar; não liberar cancelamento operacional com dinheiro reservado.
+- **F04D**: triggers de venda e novo ciclo derivam tutor das linhas comerciais, revalidam dívida sob lock do mesmo escopo e bloqueiam antes do INSERT. Consulta autenticada para aviso da Agenda, avulso permitido. View privada de ciclos concluídos após corte aptos a revalidação ou suspensos por dívida. Nenhum executor de retomada ou integração de aviso foi conectado à Agenda/worker. A HML não tinha contrato sem ciclo aberto; teste demonstra bloqueio em INSERT real e, após quitação, preservação do índice comercial de ciclo único; não comprova renovação integral.
+- **F07B**: credencial administrativa dedicada bcrypt custo 12, hash privado, senha não incluída em retorno, auditoria ou intenção. Permissão explícita, sessão Auth existente, máximo cinco erros em quinze minutos por administrador/escopo, prova vinculada a solicitação e sessão gerada/consumida na mesma transação. Sem provisionamento de senha real. Teste usa senha aleatória efêmera. Validar procedimento de provisionamento/rotação, TLS, logging de PostgREST/infra e UX de autorização; não assumir reaproveitamento da senha antiga do sistema. Não há autorização operacional em produção. Ajustes complexos continuam bloqueados.
+- **F08B**: API autenticada de despesas com catálogo, filtros, cursor, registro de fornecedor/despesa e pagamento parcial/integral. Telas React de despesas e navegação entre visão geral e despesas, atrás de flag VITE_FINANCEIRO_HML_OPERACOES e URL HML exata. Idempotência: tentativa e chave em sessionStorage da aba HML por usuário, sem CPF/CNPJ ou senha, para repetir intenção após resposta incerta. Dados ficam na sessão até resolução; validar logout, recuperação de erro definitivo e UI. Categoria/conta precisam de bootstrap; edição, parcelas, recorrências, anexos e outras telas ainda não expostas.
+- **F10B**: workflow GitHub Actions restrito à branch financeira, sem deploy, secrets reais ou publicação. Consulta de runs push retornou lista vazia; não considerar build concluída. Executor SQL ampliado para as 14 suítes, restrito ao HML.
+
+## Evidência
+Ref. SQL testado: 73eb7ad59d566a9750a66c95ebd61d00c35e7bf0.
+Regressão final com DDL integrado, transações independentes BEGIN/ROLLBACK no Supabase HML PostgreSQL:
+| Conjunto | Cenários | Resultado |
+|---|---:|---|
+| F01–F04 | 73 | PASS |
+| F05–F08 | 46 | PASS |
+| F09/F04B/F04C/F04D | 42 | PASS |
+| F07B/F08B | 22 | PASS |
+| Total | 183 | PASS |
+F01 usa DDL F01–F07 para verificar ACL pré-fachada, demais DDL completo. F04D teve dois erros iniciais da fixture (coluna gerada e índice de ciclo aberto); fixture corrigida sem modificar regra comercial. As 183 verificações SQL não são testes de browser nem concorrência real. Checagem posterior em ambos projetos: schema, triggers F02/F04D, API de despesas e API administrativa ausentes. Nenhuma fixture persistida. Claims simuladas, incluindo papel authenticated real nos testes F07B/F08B; nenhuma autenticação HTTP real. A build integral e os novos testes TypeScript não foram confirmados nesta rodada; o workflow foi versionado, mas nenhum run push retornou pela API. F01 e F08 tinham 45 testes TypeScript previamente aprovados, não reutilizar essa contagem como resultado de nova build.
+
+## Gate restante
+1. Conectar as RPCs/Edge Functions existentes aos adaptadores com roteamento autenticado e autorização; garantir que antigos caminhos não possam ignorar o motor depois do corte. Gerar obrigação de ciclo na venda/renovação, não somente no recebimento; pagar por várias dívidas com sincronização comercial, créditos e formas combinadas; reconhecer consumo de pacote; impedir inconsistências em reverter conclusão ou cancelar com adiantamento. Completar tratamento de novos recebimentos sobre ciclos/atendimentos antigos e valores mistos.
+2. Implementar retomada automática idempotente pelo worker existente e aviso na Agenda; teste de concorrência real e ponta a ponta de venda, renovação e entrega sem pagamento.
+3. Completar devolução, estorno complexo, cancelamento proporcional, estorno de despesa, reconhecimento por competência e fechamento de períodos. Finalizar autenticação real, onboarding seguro de contas e credenciais e políticas de saldo negativo.
+4. Completar telas de recebimentos, contas a receber, caixa, configurações, despesas recorrentes/parceladas e relatórios/exportações; verificar build, UI tablet/desktop e acesso HTTP.
+5. Recibo PDF privado, compartilhamento autorizado, juros/multas e régua aprovados, envio desativado até autorização.
+6. Concorrência em duas conexões, segurança/advisors, backup/restauração, migrations oficiais, revisão de drift produção/HML, plano de rollback e autorização expressa.
