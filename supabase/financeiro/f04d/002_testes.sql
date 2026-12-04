@@ -2,7 +2,7 @@
 do $t$
 declare u uuid; s uuid; c text; ct public.contratos%rowtype; ci public.contrato_ciclos%rowtype;
  caixa uuid; o uuid; dia date:=(clock_timestamp() at time zone 'America/Sao_Paulo')::date;
- instante timestamptz:=clock_timestamp(); r jsonb; n int; novo uuid:=gen_random_uuid();
+ instante timestamptz:=clock_timestamp(); r jsonb; n int; novo uuid:=gen_random_uuid(); cols text;
 begin
  select id into strict u from auth.users where raw_app_meta_data->>'role'='internal' and deleted_at is null and (banned_until is null or banned_until<=clock_timestamp()) order by id limit 1;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated','app_metadata',jsonb_build_object('role','internal'))::text,true);
@@ -28,7 +28,10 @@ begin
  or r->>'saldoDevedor'<>'5500' or r->>'saldoAtrasado'<>'5500' then raise exception 'F04D T02'; end if;
  -- T03 bloqueio em INSERT real de contrato, independentemente de frontend.
  begin
- insert into public.contratos select (jsonb_populate_record(null::public.contratos,to_jsonb(ct)||jsonb_build_object('id',novo,'created_at',clock_timestamp(),'updated_at',clock_timestamp()))).*;
+ select string_agg(quote_ident(column_name),',' order by ordinal_position) into cols from information_schema.columns
+ where table_schema='public' and table_name='contratos' and is_generated='NEVER' and is_identity='NO';
+ execute format('insert into public.contratos(%s) select %s from jsonb_populate_record(null::public.contratos,$1)',cols,cols)
+ using to_jsonb(ct)||jsonb_build_object('id',novo,'created_at',clock_timestamp(),'updated_at',clock_timestamp());
  raise exception 'F04D T03 gate não atuou';
  exception when raise_exception then
  if sqlerrm<>'FINANCEIRO_TUTOR_DEVE' then raise; end if; end;
