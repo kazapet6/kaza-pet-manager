@@ -44,10 +44,10 @@ begin
  if n not between 1 and 1000 or peso<=0 then raise exception using errcode='22023',message='FINANCEIRO_RATEIO_PESO_INVALIDO'; end if;
  return query
  with unidades as (
- select (x->>'itemId')::uuid iid,g ord,p_total::numeric*(x->>'peso')::numeric/peso exato
+ select (x->>'itemId')::uuid iid,g ord,p_total::numeric*(x->>'peso')::numeric numerador
  from jsonb_array_elements(p_itens) x cross join lateral generate_series(1,(x->>'quantidade')::integer) g
- ), bases as(select u.*,floor(exato)::bigint base from unidades u),
- restos as(select b.*,row_number() over(order by exato-base desc,iid,ord) rn,sum(base) over() soma from bases b)
+ ), bases as(select u.*,div(numerador,peso)::bigint base,mod(numerador,peso) resto from unidades u),
+ restos as(select b.*,row_number() over(order by resto desc,iid,ord) rn,sum(base) over() soma from bases b)
  select iid,ord,(base+case when rn<=p_total-soma then 1 else 0 end)::bigint from restos order by iid,ord;
 end
 $$;
