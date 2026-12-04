@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import './App.css'
 import Dashboard from './pages/Dashboard'
 import Financeiro from './pages/Financeiro'
+import FinanceiroOperacionalHml from './pages/FinanceiroOperacionalHml'
 import Agenda from './pages/Agenda'
 import IconeAgenda from './agenda/IconeAgenda'
 import Clientes from './pages/Clientes'
@@ -180,6 +181,9 @@ function App() {
         return <Contratos contratoInicialId={contratoEmFocoId} onContratoInicialAberto={() => setContratoEmFocoId(null)} />
 
       case 'financeiro':
+        if (import.meta.env.VITE_FINANCEIRO_HML_OPERACOES === 'true' &&
+            import.meta.env.VITE_SUPABASE_URL === 'https://jgtctzqieyorhvqxjbpk.supabase.co' &&
+            usuarioAtual?.id) return <FinanceiroOperacionalHml key={usuarioAtual.id} usuarioId={usuarioAtual.id} />
         if (import.meta.env.VITE_FINANCEIRO_HML_LEITURA === 'true' &&
             import.meta.env.VITE_SUPABASE_URL === 'https://jgtctzqieyorhvqxjbpk.supabase.co') return <Financeiro />
         return (
