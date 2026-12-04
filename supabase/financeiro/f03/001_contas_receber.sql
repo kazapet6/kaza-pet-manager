@@ -124,7 +124,7 @@ begin
  if corte is null or p_ocorrido is null or p_ocorrido<corte or p_ocorrido>clock_timestamp()
   or p_tipo is null or p_tipo not in ('atendimento','ciclo') or p_chave is null or p_origem is null
   or p_cliente is null or p_vencimento is null or p_centavos is null or p_centavos not between 1 and 1000000000000
-  or (p_tipo='atendimento' and p_vencimento<>d) or (p_tipo='ciclo' and p_vencimento<d)
+  or (p_tipo='atendimento' and p_vencimento<>d+1) or (p_tipo='ciclo' and p_vencimento<d)
  then raise exception using errcode='22023',message='FINANCEIRO_OBRIGACAO_INVALIDA'; end if;
  select * into o from financeiro_interno.obrigacoes_receber where escopo_id=p_escopo and origem_tipo=p_tipo and origem_id=p_origem;
  if found then
