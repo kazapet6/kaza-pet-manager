@@ -8,7 +8,7 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated','app_metadata',jsonb_build_object('role','internal'))::text,true);
  perform set_config('request.jwt.claim.sub','',true);
  insert into financeiro_interno.escopos(empresa_id,unidade_id,nome) values(gen_random_uuid(),gen_random_uuid(),'F04C TESTE') returning id into s;
- insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por) select s,u,x,u from unnest(array['contas.gerir','receber.registrar','receber.consultar']) x;
+ insert into financeiro_interno.permissoes(escopo_id,usuario_id,codigo,concedida_por) select s,u,x,u from unnest(array['contas.gerir','receber.registrar','receber.consultar','relatorios.consultar']) x;
  insert into financeiro_interno.corte_comercial(escopo_id,ativado_em,ativado_por) values(s,instante-interval '2 days',u);
  caixa:=financeiro_interno.criar_conta(s,'CAIXA','Caixa','ativo','disponivel');
  banco:=financeiro_interno.criar_conta(s,'BANCO','Banco','ativo','disponivel');
@@ -31,6 +31,11 @@ begin
  or (select saldo_centavos from financeiro_interno.creditos_clientes where escopo_id=s and cliente_id=c)<>0
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=banco)<>100 then raise exception 'F04C T01 %',r; end if;
  ad:=(r->>'recebimentoFinanceiroId')::uuid;
+ -- T11: recibo e relatório distinguem dinheiro reservado do crédito livre.
+ r2:=public.financeiro_recibo_f09(ad);
+ if r2->>'adiantamentoReservado'<>'100' or r2->>'creditoGerado'<>'0' then raise exception 'F04C T11 recibo'; end if;
+ r2:=public.financeiro_painel_f08(dia,dia);
+ if r2->>'adiantamentosClientes'<>'100' or r2->>'creditoClientes'<>'0' or r2->>'bruto'<>'100' then raise exception 'F04C T11 painel'; end if;
  -- T02 idempotência do adiantamento.
  r2:=financeiro_interno.receber_comercial_f04b(s,'atendimento',a,k,100,'pix',dia,banco);
  if r2->>'recebimentoFinanceiroId'<>ad::text or (select count(*) from financeiro_interno.adiantamentos_atendimento where atendimento_id=a)<>1 then raise exception 'F04C T02'; end if;
@@ -52,6 +57,9 @@ begin
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=banco)<>293
  or (select sum(bruto_centavos) from financeiro_interno.recebimentos_clientes where escopo_id=s)<>300
  or (select saldo_centavos from financeiro_interno.creditos_clientes where escopo_id=s and cliente_id=c)<>0 then raise exception 'F04C T05 saldos'; end if;
+ -- T12: após aplicação, nada permanece reservado e o dinheiro entrou uma vez.
+ r2:=public.financeiro_painel_f08(dia,dia);
+ if r2->>'adiantamentosClientes'<>'0' or r2->>'creditoClientes'<>'0' or r2->>'bruto'<>'300' then raise exception 'F04C T12'; end if;
  -- T06 conclusão repetida e T07 recibo antecipado repetido após conclusão.
  r2:=financeiro_interno.finalizar_atendimento_f04b(s,a,status_a);
  if r2->>'obrigacaoId'<>r->>'obrigacaoId' or r2->>'adiantamentoAplicado'<>'0' then raise exception 'F04C T06'; end if;
@@ -67,6 +75,6 @@ begin
  if has_table_privilege('authenticated','financeiro_interno.adiantamentos_atendimento','INSERT')
  or has_function_privilege('authenticated','financeiro_interno.aplicar_adiantamentos_f04c(uuid,uuid,uuid)','EXECUTE')
  then raise exception 'F04C T10'; end if;
- raise notice 'PASS F04C T01-T10';
+ raise notice 'PASS F04C T01-T12';
 end
 $t$;
