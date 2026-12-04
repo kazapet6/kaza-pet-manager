@@ -39,7 +39,7 @@ begin
   and not exists(select 1 from financeiro_interno.recebimentos_capturados f where f.origem_tipo='atendimento' and f.origem_id=r.id and f.escopo_id=p_escopo))
  then raise exception using errcode='55000',message='FINANCEIRO_ATENDIMENTO_COM_PAGAMENTO_LEGADO_REVISAR'; end if;
  dia:=(a.concluido_em at time zone 'America/Sao_Paulo')::date;
- return financeiro_interno.registrar_obrigacao_receber(p_escopo,a.id,c,'atendimento',a.id,a.concluido_em,dia,(valor*100)::bigint);
+ return financeiro_interno.registrar_obrigacao_receber(p_escopo,a.id,c,'atendimento',a.id,a.concluido_em,dia+1,(valor*100)::bigint);
 end
 $$;
 
