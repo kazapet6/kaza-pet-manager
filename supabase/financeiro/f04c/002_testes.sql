@@ -24,7 +24,7 @@ begin
  and not exists(select 1 from public.atendimento_financeiro f where f.atendimento_id=x.id and f.isento)
  order by x.id limit 1;
  -- T01 outra dívida do tutor não recebe automaticamente o adiantamento.
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,1000);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,1000);
  r:=financeiro_interno.receber_comercial_f04b(s,'atendimento',a,k,100,'pix',dia,banco);
  if r->>'financeiro'<>'registrado' or (select saldo_centavos from financeiro_interno.saldos_receber where id=o)<>1000
  or exists(select 1 from financeiro_interno.obrigacoes_receber where origem_id=a)
