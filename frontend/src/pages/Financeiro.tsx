@@ -14,7 +14,7 @@ const cartoes: {chave: ChaveMonetaria; titulo:string; descricao:string; tom:stri
 const linhas: {chave:ChaveMonetaria; titulo:string}[] = [
  {chave:'liquido',titulo:'Recebimentos líquidos'}, {chave:'taxas',titulo:'Taxas de cartão'},
  {chave:'estornos',titulo:'Estornos de registros'}, {chave:'atrasado',titulo:'Contas a receber em atraso'},
- {chave:'creditoClientes',titulo:'Créditos monetários de clientes'}, {chave:'cartaoAConciliar',titulo:'Cartões a conciliar'},
+ {chave:'creditoClientes',titulo:'Créditos monetários livres'}, {chave:'adiantamentosClientes',titulo:'Adiantamentos reservados'}, {chave:'cartaoAConciliar',titulo:'Cartões a conciliar'},
  {chave:'previsto30Dias',titulo:'Despesas previstas nos próximos 30 dias'},
 ]
 export default function Financeiro() {
