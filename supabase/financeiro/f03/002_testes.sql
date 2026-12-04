@@ -3,7 +3,7 @@
 do $t$
 declare
  u uuid; s uuid; s2 uuid; c text; c2 text; dia date:=(clock_timestamp() at time zone 'America/Sao_Paulo')::date;
- instante timestamptz:=clock_timestamp(); anterior timestamptz:=clock_timestamp()-interval '1 day';
+ instante timestamptz:=clock_timestamp(); anterior timestamptz:=clock_timestamp()-interval '2 days';
  caixa uuid; banco uuid; ar uuid; rec uuid; diferida uuid; credito uuid;
  o1 uuid; o2 uuid; o3 uuid; o4 uuid; o5 uuid; o6 uuid; aliena uuid;
  origem1 uuid:=gen_random_uuid(); chave1 uuid:=gen_random_uuid();
@@ -30,14 +30,14 @@ begin
  credito:=financeiro_interno.criar_conta(s,'CREDITO_CLIENTES','Crédito de clientes','passivo','credito_cliente');
  -- T01: origem anterior à abertura rejeitada.
  begin
-  perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '3 days',dia-3,5500);
+  perform financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '3 days',dia-2,5500);
   raise exception 'T01 origem antiga';
  exception when invalid_parameter_value then null; end;
  o1:=financeiro_interno.registrar_obrigacao_receber(s,chave1,c,'atendimento',origem1,anterior,dia-1,5500);
- o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,6000);
- -- T02: vencimento no dia da conclusão; atraso a partir do dia seguinte.
+ o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,6000);
+ -- T02: vencimento no dia seguinte à conclusão; atraso depois do vencimento.
  if not exists(select 1 from financeiro_interno.saldos_receber where id=o1 and situacao='atrasada')
-  or not exists(select 1 from financeiro_interno.saldos_receber where id=o2 and situacao='pendente') then raise exception 'T02 vencimentos'; end if;
+  or not exists(select 1 from financeiro_interno.saldos_receber where id=o2 and situacao='pendente' and vencimento=dia+1) then raise exception 'T02 vencimentos'; end if;
  -- T03/T04: repetição e alteração da mesma origem.
  if financeiro_interno.registrar_obrigacao_receber(s,chave1,c,'atendimento',origem1,anterior,dia-1,5500)<>o1 then raise exception 'T03 repetição'; end if;
  begin
@@ -63,12 +63,12 @@ begin
   or (select count(*) from financeiro_interno.recebimento_formas where recebimento_id=(res->>'id')::uuid)<>2
   or (select sum(saldo_centavos) from financeiro_interno.saldos_receber where cliente_id=c)<>0 then raise exception 'T08 múltiplo'; end if;
  -- T09: pagamento excedente: dívida R$55, entrada R$60, crédito R$5.
- o3:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,5500);
+ o3:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,5500);
  formas:=jsonb_build_array(jsonb_build_object('contaId',banco,'forma','pix','centavos',6000));
  res:=financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,formas,0,array[o3]);
  if (res->>'creditoGerado')::bigint<>500 or (select saldo_centavos from financeiro_interno.creditos_clientes where escopo_id=s and cliente_id=c)<>500 then raise exception 'T09 excedente'; end if;
  -- T10: não usar crédito automaticamente.
- o4:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia,5500);
+ o4:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante,dia+1,5500);
  formas:=jsonb_build_array(jsonb_build_object('contaId',banco,'forma','pix','centavos',5000));
  res:=financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,formas,0,array[o4]);
  if (select saldo_centavos from financeiro_interno.saldos_receber where id=o4)<>500
@@ -84,7 +84,7 @@ begin
   raise exception 'T12 crédito duplicado';
  exception when invalid_parameter_value then null; end;
  -- T13: seleção de dívida de outro tutor proibida.
- aliena:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c2,'atendimento',gen_random_uuid(),instante,dia,3000);
+ aliena:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c2,'atendimento',gen_random_uuid(),instante,dia+1,3000);
  begin
   perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,formas,0,array[aliena]);
   raise exception 'T13 dívida alheia';
@@ -101,7 +101,7 @@ begin
  if (select saldo_centavos from financeiro_interno.saldos_receber where id=o5)<>0
   or (select saldo_centavos from financeiro_interno.saldos where conta_id=diferida)<>17600 then raise exception 'T15 pacote integral'; end if;
  -- T16: seleção explícita escolhe obrigação, não necessariamente FIFO.
- o6:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c2,'atendimento',gen_random_uuid(),instante,dia,2500);
+ o6:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c2,'atendimento',gen_random_uuid(),instante,dia+1,2500);
  formas:=jsonb_build_array(jsonb_build_object('contaId',caixa,'forma','dinheiro','centavos',2500));
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c2,dia,formas,0,array[o6]);
  if (select saldo_centavos from financeiro_interno.saldos_receber where id=aliena)<>3000
