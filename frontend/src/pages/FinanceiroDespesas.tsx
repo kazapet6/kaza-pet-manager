@@ -47,7 +47,7 @@ export default function FinanceiroDespesas({usuarioId}:{usuarioId:string}){
  const [modo,setModo]=useState<'despesa'|'fornecedor'|'pagar'|null>(null)
  const [alvo,setAlvo]=useState<Despesa|null>(null)
  const [fornecedor,setFornecedor]=useState(''),[categoria,setCategoria]=useState(''),[conta,setConta]=useState('')
- const [descricao,setDescricao]=useState(''),[nome,setNome]=useState(''),[documento,setDocumento]=useState('')
+ const [descricao,setDescricao]=useState(''),[nome,setNome]=useState('')
  const [competencia,setCompetencia]=useState(hoje),[vencimento,setVencimento]=useState(hoje),[dataPg,setDataPg]=useState(hoje)
  const [valor,setValor]=useState(''),[forma,setForma]=useState('pix')
  const [pendente,setPendente]=useState<Tentativa|null>(()=>restaurar(storageKey))
@@ -76,11 +76,12 @@ export default function FinanceiroDespesas({usuarioId}:{usuarioId:string}){
  },[lista,carregando,filtro,busca])
  function abrir(m:'despesa'|'fornecedor'|'pagar',d?:Despesa){
   if(pendente||lock.current)return
-  setModo(m);setAlvo(d??null);setMensagem('');setDescricao('');setNome('');setDocumento('');setValor(d?formatarCentavos(d.saldo).replace(/[R$\s.]/g,''):'')
+  setModo(m);setAlvo(d??null);setMensagem('');setDescricao('');setNome('');setValor(d?formatarCentavos(d.saldo).replace(/[R$\s.]/g,''):'')
   setFornecedor('');setCategoria('');setConta('');setCompetencia(hoje);setVencimento(hoje);setDataPg(hoje);setForma('pix')
  }
  async function enviar(t:Tentativa){
   if(lock.current)return
+  const primeiraTentativa=!pendente
   lock.current=true;setEnviando(true);setMensagem('')
   // Persistência somente de sessão HML, vinculada ao usuário. Em falha de rede,
   // repetir EXATAMENTE a mesma intenção, jamais criar uma nova chave.
@@ -92,9 +93,13 @@ export default function FinanceiroDespesas({usuarioId}:{usuarioId:string}){
    if(r.status!=='registrado'||!uuid.test(texto(r.id)))throw Error('RESPOSTA_INVALIDA')
    sessionStorage.removeItem(storageKey)
    if(ativo.current){setPendente(null);setModo(null);setAlvo(null);setMensagem('Operação registrada com sucesso.');setAtualizar(n=>n+1)}
-  }catch{
-   // Não inferir que o servidor deixou de gravar. Manter chave para reconciliação.
-   if(ativo.current)setMensagem('Operação não confirmada. Repita com a mesma chave ou consulte a listagem antes de decidir; não registre uma segunda operação.')
+  }catch(err){
+   const codigo=err&&typeof err==='object'&&'code' in err?String(err.code):''
+   // Erro SQL explícito de validação na primeira tentativa é rollback conhecido.
+   // Após qualquer resposta incerta, preservar a chave até reconciliação.
+   if(primeiraTentativa&&['22023','22P02','23514','23503','23502'].includes(codigo)){
+    try{sessionStorage.removeItem(storageKey);if(ativo.current){setPendente(null);setMensagem('Dados recusados pelo servidor. Confira os campos e tente novamente.')}}catch{if(ativo.current)setMensagem('Não foi possível limpar a tentativa. Consulte a listagem.')}
+   }else if(ativo.current)setMensagem('Operação não confirmada. Repita com a mesma chave ou consulte a listagem antes de decidir; não registre uma segunda operação.')
   }finally{lock.current=false;if(ativo.current)setEnviando(false)}
  }
  function submeter(e:FormEvent<HTMLFormElement>){
@@ -102,8 +107,8 @@ export default function FinanceiroDespesas({usuarioId}:{usuarioId:string}){
   try{
    let t:Tentativa
    if(modo==='fornecedor'){
-    if(!nome.trim()||nome.trim().length>160||documento&&!/^\d{11}$|^\d{14}$/.test(documento))throw Error('Informe nome e documento válidos.')
-    t={acao:modo,dados:{id:crypto.randomUUID(),nome:nome.trim(),documento}}
+    if(!nome.trim()||nome.trim().length>160)throw Error('Informe um nome válido.')
+    t={acao:modo,dados:{id:crypto.randomUUID(),nome:nome.trim()}}
    }else{
     const v=interpretarReais(valor)
     if(v<=0)throw Error('Informe um valor maior que zero.')
@@ -126,7 +131,7 @@ export default function FinanceiroDespesas({usuarioId}:{usuarioId:string}){
   {mensagem&&<p className="fin-feedback" role="status">{mensagem}</p>}
   {pendente&&<article className="fin-panel"><h3>Operação aguardando confirmação</h3><p>Tipo: {pendente.acao}. A mesma chave será reutilizada mesmo após atualizar esta página. Não crie outro lançamento para esta operação.</p><div className="fin-filtros"><button type="button" disabled={enviando} onClick={()=>void enviar(pendente)}>{enviando?'Confirmando…':'Confirmar novamente'}</button></div></article>}
   {modo&&!pendente&&<form className="fin-panel fin-form" onSubmit={submeter}><h3>{modo==='fornecedor'?'Cadastrar fornecedor':modo==='despesa'?'Registrar despesa':'Pagar despesa'}</h3>
-   {modo==='fornecedor'?<><label>Nome<input value={nome} maxLength={160} onChange={e=>setNome(e.target.value)} required/></label><label>CPF/CNPJ (opcional, somente dígitos)<input value={documento} maxLength={14} inputMode="numeric" onChange={e=>setDocumento(e.target.value.replace(/\D/g,''))}/></label></>:modo==='despesa'?<>
+   {modo==='fornecedor'?<><label>Nome<input value={nome} maxLength={160} onChange={e=>setNome(e.target.value)} required/></label></>:modo==='despesa'?<>
     <OpcaoSelect rotulo="Fornecedor" valor={fornecedor} onChange={setFornecedor} opcoes={opcoes?.fornecedores??[]} disabled={bloqueado}/>
     <OpcaoSelect rotulo="Categoria" valor={categoria} onChange={setCategoria} opcoes={opcoes?.categorias??[]} disabled={bloqueado}/>
     <label>Descrição<input value={descricao} onChange={e=>setDescricao(e.target.value)} maxLength={250} required/></label>
