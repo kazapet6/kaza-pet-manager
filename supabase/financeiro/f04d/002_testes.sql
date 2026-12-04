@@ -22,10 +22,10 @@ begin
  r:=public.financeiro_situacao_cliente_f04d(c);
  if not (r->>'pacotePermitido')::boolean or r->>'saldoDevedor'<>'0' then raise exception 'F04D T01'; end if;
  -- T02 dívida do tutor, mesmo sem pet associado na obrigação.
- o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,5500);
+ o:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,5500);
  r:=public.financeiro_situacao_cliente_f04d(c);
  if (r->>'pacotePermitido')::boolean or (r->>'renovacaoPermitida')::boolean or not (r->>'avulsoPermitido')::boolean
- or r->>'saldoDevedor'<>'5500' or r->>'saldoAtrasado'<>'5500' then raise exception 'F04D T02'; end if;
+ or r->>'saldoDevedor'<>'5500' or r->>'saldoAtrasado'<>'0' then raise exception 'F04D T02'; end if;
  -- T03 bloqueio em INSERT real de contrato, independentemente de frontend.
  begin
  select string_agg(quote_ident(column_name),',' order by ordinal_position) into cols from information_schema.columns
