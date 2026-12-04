@@ -1,5 +1,8 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ContextType, type ReactNode } from 'react'
 import Button from '../components/ui/Button.tsx'
+import { Venda } from '../contratos/Contratos.tsx'
+import { listarPacotes } from '../pacotes/clienteSupabase.ts'
+import type { Pacote } from '../pacotes/contrato.ts'
 import Input from '../components/ui/Input.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import { confirmacaoAgendamentoClient, carregarVersoesConfirmacao } from '../confirmacao/clienteSupabase.ts'
@@ -26,6 +29,10 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const sistema = useContext(SistemaContext)
   const agenda = useContext(AgendaContext)
   const [etapa, setEtapa] = useState<EtapaFluxo>(1)
+  const [vendaPacoteAberta, setVendaPacoteAberta] = useState(false)
+  const [pacotesVenda, setPacotesVenda] = useState<Pacote[]>([])
+  const [carregandoPacotes, setCarregandoPacotes] = useState(false)
+  const [erroPacotes, setErroPacotes] = useState('')
   const [buscaCliente, setBuscaCliente] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [petId, setPetId] = useState('')
@@ -58,6 +65,13 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const servicosSelecionados = servicos.filter((item) => servicoIds.includes(item.id))
   const ciclos = useMemo(() => ciclosAtivosNaData(agenda.taxidogCiclos.map((ciclo) => ({ ...ciclo, diasSemana: agenda.taxidogCicloDias.filter((dia) => dia.cicloId === ciclo.id && dia.ativo).map((dia) => dia.diaSemana) })), data).sort((a, b) => a.ordem - b.ordem), [agenda.taxidogCiclos, agenda.taxidogCicloDias, data])
 
+  async function abrirVendaPacote() {
+    if (!cliente || !pet || carregandoPacotes) return
+    setCarregandoPacotes(true); setErroPacotes('')
+    try { const pacotes = await listarPacotes(); setPacotesVenda(pacotes); setVendaPacoteAberta(true) }
+    catch { setErroPacotes('Não foi possível carregar os pacotes. Tente novamente.') }
+    finally { setCarregandoPacotes(false) }
+  }
   function invalidarResultado() { consultas.current.invalidar(); consultaPreco.current += 1; setResultado(null); setResultadoCiclo(null); setOpcao(null); setVersoes(null); setTentativa(null); setRespostaConfirmacao(null); setErroConfirmacao(null); setPreco({ status: 'inativo' }); setErro(null); setConsultando(false) }
   function selecionarCliente(item: Cliente) { setClienteId(item.id); setBuscaCliente(item.nome); setPetId(''); setServicoIds([]); invalidarResultado() }
   function alterarServico(id: string) { setServicoIds((atuais) => atuais.includes(id) ? atuais.filter((item) => item !== id) : [...atuais, id]); invalidarResultado() }
@@ -166,7 +180,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
           : erroCatalogo ? <Estado titulo="Não foi possível preparar o agendamento" texto={erroCatalogo} />
             : etapa === 1 ? <EtapaCliente busca={buscaCliente} alterarBusca={(valor) => { setBuscaCliente(valor); if (cliente && valor !== cliente.nome) { setClienteId(''); setPetId(''); setServicoIds([]); invalidarResultado() } }} encontrados={clientesEncontrados} cliente={cliente} selecionar={selecionarCliente} />
               : etapa === 2 ? <EtapaPet cliente={cliente!} pets={pets} petId={petId} selecionar={(id) => { setPetId(id); invalidarResultado() }} />
-                : etapa === 3 ? <EtapaServicos servicos={servicos} selecionados={servicoIds} alterar={alterarServico} />
+                : etapa === 3 ? <><div style={{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:12}}><Button variant="secondary" disabled={carregandoPacotes} onClick={() => void abrirVendaPacote()}>{carregandoPacotes ? 'Carregando pacotes…' : '+ Vender pacote'}</Button></div>{erroPacotes && <p role="alert">{erroPacotes}</p>}<EtapaServicos servicos={servicos} selecionados={servicoIds} alterar={alterarServico} /></>
                   : etapa === 4 ? <EtapaTransporte modalidade={modalidade} alterarModalidade={(valor) => { setModalidade(valor); setCicloTaxidogId(''); invalidarResultado() }} ciclos={ciclos} cicloId={cicloTaxidogId} alterarCiclo={(id) => { setCicloTaxidogId(id); invalidarResultado() }} funcionarios={agenda.funcionarios.filter((item)=>item.ativo)} funcionarioId={funcionarioResponsavelId} alterarFuncionario={(id)=>{setFuncionarioResponsavelId(id);invalidarResultado()}} />
                     : etapa === 5 ? <EtapaDataHorarios data={data} modalidade={modalidade} ciclo={ciclos.find((item) => item.id === cicloTaxidogId)} escolherData={escolherData} resultado={resultado} resultadoCiclo={resultadoCiclo} opcao={opcao} consultando={consultando} erro={erro} consultar={() => void consultar()} selecionar={setOpcao} />
                       : opcao && cliente && pet ? <EtapaRevisao cliente={cliente} pet={pet} funcionarioNome={agenda.funcionarios.find((item)=>item.id===funcionarioResponsavelId)?.nome ?? 'Não identificado'} data={data} modalidade={modalidade} cicloNome={ciclos.find((item) => item.id === cicloTaxidogId)?.nome} opcao={opcao} preco={preco} tentarPreco={() => void calcularValorRevisao(opcao)} /> : <Estado titulo="Opção desatualizada" texto="Volte e consulte novamente a disponibilidade." />}
@@ -177,6 +191,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
         ? <RodapeConfirmacao pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} data={data} voltar={voltar} confirmando={confirmando} podeConfirmar={preco.status === 'pronto'} confirmar={() => void confirmar()} />
         : <Rodape etapa={etapa === 5 ? 4 : etapa} mostrarAvisoValor={etapa === 5} cliente={cliente} pet={pet} servicos={servicosSelecionados.map((item) => item.nome)} data={data} opcao={modalidade === 'taxidog' ? null : opcao} voltar={voltar} avancar={avancar} cancelar={onClose} podeAvancar={Boolean(etapa === 1 ? cliente : etapa === 2 ? pet : etapa === 3 ? servicoIds.length : etapa === 4 ? funcionarioResponsavelId && (modalidade === 'sem_transporte' || (modalidade === 'taxidog' && cicloTaxidogId)) : etapa === 5 ? opcao : false)} />)}
     </div>
+    {vendaPacoteAberta && <Venda clientes={sistema.clientes} pets={sistema.pets} pacotes={pacotesVenda} clienteInicialId={clienteId} petInicialId={petId} onClose={() => setVendaPacoteAberta(false)} onCreated={async () => {setVendaPacoteAberta(false); await onConfirmado(data); onClose()}} />}
   </Modal>
 }
 
