@@ -98,6 +98,7 @@ declare s uuid;
 begin
  select escopo_id into s from financeiro_interno.integridade_comercial;
  if s is null or old.status is not distinct from new.status then return new; end if;
+ if old.status='cancelado' and exists(select 1 from financeiro_interno.cancelamentos_adiantamento c where c.escopo_id=s and c.atendimento_id=old.id) then raise exception using errcode='55000',message='FINANCEIRO_CANCELAMENTO_LIQUIDADO_NAO_REABRIR'; end if;
  if old.status='concluido' and new.status<>'concluido'
  and exists(select 1 from financeiro_interno.obrigacoes_receber o where o.escopo_id=s and o.origem_tipo='atendimento' and o.origem_id=old.id)
  then raise exception using errcode='55000',message='FINANCEIRO_REVERSAO_EXIGE_AJUSTE_INTEGRADO'; end if;
@@ -216,3 +217,19 @@ begin
  'formas',formas,'baixas',baixas,'estornado',estornado);
 end
 $$;
+
+-- Créditos liberados hoje não podem quitar dívida com data efetiva anterior
+-- à liberação. Conservador: revisar movimentos retroativos se houver qualquer
+-- cancelamento de adiantamento posterior para o tutor.
+create function financeiro_interno.proteger_credito_retroativo_f04g()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.credito_utilizado>0 and exists(select 1 from financeiro_interno.cancelamentos_adiantamento c
+ where c.escopo_id=new.escopo_id and c.cliente_id=new.cliente_id and c.data_efetiva>new.data_efetiva)
+ then raise exception using errcode='22023',message='FINANCEIRO_CREDITO_RETROATIVO_EM_REVISAO'; end if;
+ return new;
+end
+$$;
+create trigger f04g_credito_retroativo before insert on financeiro_interno.recebimentos_clientes
+ for each row execute function financeiro_interno.proteger_credito_retroativo_f04g();
+revoke all on function financeiro_interno.proteger_credito_retroativo_f04g() from public,anon,authenticated,service_role;
