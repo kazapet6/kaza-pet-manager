@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "status": "candidata_nao_submetida",
+  "categoria": "UTILITY",
+  "idioma": "pt_BR",
+  "observacao": "Textos propostos para publicação e submissão pelo fluxo autenticado da Central. Não representam aprovação Meta. O resumo atual aprovado continua vinculado à sua regra vigente.",
+  "modelos": [
+    {
+      "evento": "PACOTE_ATIVADO",
+      "nome": "Pacote ativado",
+      "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi ativado com pagamento confirmado.\n\n📅 Início do ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!",
+      "exemplos": {
+        "NOME_TUTOR": "Mariana",
+        "NOME_PACOTE": "Banho semanal",
+        "NOME_PET": "Luna",
+        "DATA_INICIO_CICLO": "04/12/2026"
+      }
+    },
+    {
+      "evento": "PACOTE_RENOVADO",
+      "nome": "Pacote renovado",
+      "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO pacote {{NOME_PACOTE}} de {{NOME_PET}} foi renovado com pagamento confirmado.\n\n📅 Início do novo ciclo: {{DATA_INICIO_CICLO}}.\n\nAgradecemos pela confiança!",
+      "exemplos": {
+        "NOME_TUTOR": "Mariana",
+        "NOME_PACOTE": "Banho semanal",
+        "NOME_PET": "Luna",
+        "DATA_INICIO_CICLO": "04/12/2026"
+      }
+    },
+    {
+      "evento": "ULTIMO_BANHO_PACOTE",
+      "nome": "Último banho do pacote",
+      "texto": "Olá, {{NOME_TUTOR}}! 💚\n\nO último banho do pacote de {{NOME_PET}} foi concluído!\n\n📋 *Resumo do pacote*\n• Pacote: {{NOME_PACOTE}}\n• Banhos utilizados: {{BANHOS_UTILIZADOS}} de {{TOTAL_BANHOS_PACOTE}}\n• Banhos restantes: {{BANHOS_RESTANTES}}\n\nAgradecemos pela confiança!",
+      "exemplos": {
+        "NOME_TUTOR": "Ana",
+        "NOME_PET": "Thor",
+        "NOME_PACOTE": "Banho semanal",
+        "BANHOS_UTILIZADOS": "4",
+        "TOTAL_BANHOS_PACOTE": "4",
+        "BANHOS_RESTANTES": "0"
+      }
+    }
+  ]
+}
