@@ -18,6 +18,7 @@ type Regra = {
 type Config = { regras: Regra[]; servicos: { id: string; nome: string }[]; modelos_publicados: Rascunho[]; envio_habilitado: boolean }
 type Cliente = { id: string; nome: string; final: string | null; estado: string }
 const eventosConfiguraveis = ['COMPROVANTE_AGENDAMENTO', 'COMPROVANTE_AGENDAMENTO_TAXIDOG', 'CONFIRMACAO_AGENDAMENTO', 'RESUMO_USO_PACOTE',
+  'PACOTE_ATIVADO', 'PACOTE_RENOVADO', 'ULTIMO_BANHO_PACOTE',
   'AGENDAMENTO_REMARCADO', 'AGENDAMENTO_CANCELADO']
 const estadoTelefone: Record<string, string> = {
   autorizado: 'Autorizado', revogado: 'Revogado', telefone_invalido: 'Telefone inválido',
@@ -124,7 +125,7 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             <label>Horário em dias definidos <input className="msg-input" type="time" name="hora_local" defaultValue={regra?.hora_local?.slice(0, 5) ?? '09:00'} /></label>
             <label>Antecedência em minutos <input className="msg-input" name="antecedencia_minutos" type="number" min={1} max={10080} defaultValue={regra?.antecedencia_minutos ?? 120} /></label>
           </>}
-          {selecionado === 'RESUMO_USO_PACOTE' && <label>Serviço de banho
+          {['RESUMO_USO_PACOTE', 'ULTIMO_BANHO_PACOTE'].includes(selecionado) && <label>Serviço de banho
             <select className="msg-input" name="servico_banho_id" required defaultValue={regra?.servico_banho_id ?? ''}>
               <option value="">Selecione</option>
               {config.servicos.map(s => <option value={s.id} key={s.id}>{s.nome}</option>)}
