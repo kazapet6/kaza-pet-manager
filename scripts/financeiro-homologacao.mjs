@@ -19,9 +19,9 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.star
 Object.assign(env,{PGHOST:url.hostname,PGPORT:'5432',PGDATABASE:'postgres',PGUSER:usuario,PGPASSWORD:decodeURIComponent(url.password),PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10'})
 if (process.env.FINANCEIRO_HML_SSLROOTCERT) { env.PGSSLROOTCERT=process.env.FINANCEIRO_HML_SSLROOTCERT;env.PGSSLMODE='verify-full' }
 const raiz=fileURLToPath(new URL('../supabase/financeiro/',import.meta.url))
-const ddl=['f01/001_fundacao.sql','f02/001_integracao_prospectiva.sql','f03/001_contas_receber.sql','f04/001_adaptadores.sql','f05/001_despesas.sql','f06/001_caixa_taxas.sql','f07/001_ajustes.sql','f08/001_relatorios.sql','f09/001_recibos_cobrancas.sql','f04b/001_transacoes_comerciais.sql','f07b/001_autorizacao.sql','f08b/001_api_despesas.sql']
-const contagens=[22,14,27,10,17,10,10,9,10,10,10,12]
-const etapas=['f01','f02','f03','f04','f05','f06','f07','f08','f09','f04b','f07b','f08b']
+const ddl=['f01/001_fundacao.sql','f02/001_integracao_prospectiva.sql','f03/001_contas_receber.sql','f04/001_adaptadores.sql','f05/001_despesas.sql','f06/001_caixa_taxas.sql','f07/001_ajustes.sql','f08/001_relatorios.sql','f09/001_recibos_cobrancas.sql','f04b/001_transacoes_comerciais.sql','f07b/001_autorizacao.sql','f08b/001_api_despesas.sql','f04c/001_adiantamentos.sql','f04c/003_relatorios_adiantamento.sql']
+const contagens=[22,14,27,10,17,10,10,9,10,10,10,12,12]
+const etapas=['f01','f02','f03','f04','f05','f06','f07','f08','f09','f04b','f07b','f08b','f04c']
 const guard = "DO $guard$ BEGIN IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='financeiro_interno') OR to_regprocedure('public.financeiro_painel_f08(date,date)') IS NOT NULL OR to_regprocedure('public.financeiro_recibo_f09(uuid)') IS NOT NULL OR to_regprocedure('public.financeiro_autorizar_ajuste_f07b(uuid,text)') IS NOT NULL OR to_regprocedure('public.financeiro_despesas_f08b(text,jsonb)') IS NOT NULL THEN RAISE EXCEPTION 'FINANCEIRO_HML_NAO_ESTA_LIMPO'; END IF; END $guard$;"
 const ler=p=>readFileSync(join(raiz,p),'utf8')
 for (let i=0;i<etapas.length;i++) {
@@ -32,4 +32,4 @@ for (let i=0;i<etapas.length;i++) {
  if(r.error||r.status!==0) { console.error(etapa+' FALHOU. Conexão encerrada; conferir rollback e ambiente HML.'); falhar('Detalhes da falha: '+(r.stderr||'psql indisponível').replaceAll(raw,'[redigido]').replaceAll(env.PGPASSWORD,'[redigido]').slice(-3000)) }
  console.log(etapa+' PASS — '+contagens[i]+' cenários, rollback e schema ausente.')
 }
-console.log('PASS 161 cenários SQL; nenhuma instalação persistente.')
+console.log('PASS 173 cenários SQL; nenhuma instalação persistente.')
