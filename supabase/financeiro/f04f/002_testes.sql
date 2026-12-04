@@ -24,6 +24,13 @@ begin
  -- Fixture de contrato novo, sem copiar pagamentos, nem alterar o contrato original.
  execute format('insert into public.contratos(%s) select %s from jsonb_populate_record(null::public.contratos,$1)',cols,cols)
  using to_jsonb(c)||jsonb_build_object('id',novo,'criado_por',u,'created_at',clock_timestamp(),'updated_at',clock_timestamp());
+ -- O rateio F04H exige os itens do contrato antes de criar o ciclo, como
+ -- ocorre na RPC comercial de venda. Copiar apenas a fixture, sem histórico.
+ select string_agg(quote_ident(column_name),',' order by ordinal_position) into cols from information_schema.columns
+ where table_schema='public' and table_name='contrato_itens' and is_generated='NEVER' and is_identity='NO';
+ execute format('insert into public.contrato_itens(%s) select %s from public.contrato_itens i cross join lateral jsonb_populate_record(null::public.contrato_itens,to_jsonb(i)||jsonb_build_object(''id'',gen_random_uuid(),''contrato_id'',$1)) z where i.contrato_id=$2',cols,(select string_agg('z.'||quote_ident(column_name),',' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='contrato_itens' and is_generated='NEVER' and is_identity='NO')) using novo,c.id;
+ select string_agg(quote_ident(column_name),',' order by ordinal_position) into cols from information_schema.columns
+ where table_schema='public' and table_name='contratos' and is_generated='NEVER' and is_identity='NO';
  -- T02 novo ciclo pendente nasce com obrigação.
  insert into public.contrato_ciclos(id,contrato_id,numero,estado,situacao_financeira,data_ancora_pretendida,dia_semana_pretendido,horario_pretendido,
  modalidade_transporte_pretendida,taxidog_ciclo_id_pretendido,funcionario_responsavel_padrao_id,configuracao_agenda_versao,ocupacao_agenda_versao,motivo_revisao,criado_por)
@@ -32,6 +39,8 @@ begin
  set constraints all immediate;set constraints all deferred;
  select id into strict o from financeiro_interno.obrigacoes_receber where escopo_id=s and origem_tipo='ciclo' and origem_id=ciclo;
  if (select saldo_centavos from financeiro_interno.saldos_receber where id=o)<>c.valor_contratado*100 then raise exception 'F04F T02'; end if;
+ -- T09: rateio automático junto do ciclo novo, sem consumo.
+ if (select coalesce(sum(centavos),0) from financeiro_interno.rateios_ciclo where ciclo_id=ciclo)<>c.valor_contratado*100 or exists(select 1 from financeiro_interno.receitas_consumo_pacote) then raise exception 'F04F T09';end if;
  -- T03 só contas a receber e receita diferida, não dinheiro nem faturamento realizado.
  if (select saldo_centavos from financeiro_interno.saldos where conta_id=ar)<>c.valor_contratado*100
  or (select saldo_centavos from financeiro_interno.saldos where conta_id=diferida)<>c.valor_contratado*100
@@ -56,6 +65,6 @@ begin
  if has_function_privilege('authenticated','financeiro_interno.gerar_obrigacao_ciclo_f04f()','EXECUTE')
  or has_function_privilege('service_role','financeiro_interno.gerar_obrigacao_ciclo_f04f()','EXECUTE') then raise exception 'F04F T08'; end if;
  set constraints all immediate;
- raise notice 'PASS F04F T01-T08';
+ raise notice 'PASS F04F T01-T09';
 end
 $t$;
