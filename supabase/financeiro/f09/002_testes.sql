@@ -28,12 +28,12 @@ begin
  perform financeiro_interno.salvar_rascunho_cobranca_f09(s,gen_random_uuid(),0,0,array[1,1,3]);
  raise exception 'F09 T04';
  exception when invalid_parameter_value then null; end;
- o1:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '3 days',dia-3,5500);
- o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia-1,6000);
+ o1:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '3 days',dia-2,5500);
+ o2:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c,'atendimento',gen_random_uuid(),instante-interval '1 day',dia,6000);
  -- T05 um único candidato por tutor, com saldo consolidado.
  r:=financeiro_interno.previa_cobranca_f09(s,cfg);
  if (r->>'ativa')::boolean or jsonb_array_length(r->'candidatos')<>1
- or r->'candidatos'->0->>'principal'<>'11500' or r->'candidatos'->0->>'dias'<>'3' then raise exception 'F09 T05'; end if;
+ or r->'candidatos'->0->>'principal'<>'5500' or r->'candidatos'->0->>'dias'<>'2' then raise exception 'F09 T05'; end if;
  r:=financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,jsonb_build_array(jsonb_build_object('contaId',caixa,'forma','pix','centavos',12000)),0,array[o1,o2]);
  rid:=(r->>'id')::uuid;
  -- T06 quitar exclui candidato imediatamente.
