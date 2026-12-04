@@ -51,7 +51,7 @@ export default function FinanceiroReceber({usuarioId}:{usuarioId:string}){
  const [modo,setModo]=useState<'fifo'|'selecao'>('fifo'),[selecao,setSelecao]=useState<string[]>([])
  const [forma,setForma]=useState<Intencao['forma']>('pix'),[data,setData]=useState(hoje),[valorInput,setValorInput]=useState('')
  const [pendente,setPendente]=useState<Intencao|null>(()=>restaurar(key)),[enviando,setEnviando]=useState(false)
- const [msg,setMsg]=useState(''),[erro,setErro]=useState(''),[carregando,setCarregando]=useState(false),[versao,setVersao]=useState(0)
+ const [reciboId,setReciboId]=useState(''),[textoRecibo,setTextoRecibo]=useState(''),[msg,setMsg]=useState(''),[erro,setErro]=useState(''),[carregando,setCarregando]=useState(false),[versao,setVersao]=useState(0)
  const lock=useRef(false),seq=useRef(0),ativo=useRef(true)
  useEffect(()=>{ativo.current=true;return()=>{ativo.current=false;seq.current++}},[])
  useEffect(()=>{
@@ -100,13 +100,31 @@ export default function FinanceiroReceber({usuarioId}:{usuarioId:string}){
    const bruto=valor(r.bruto),baixado=valor(r.baixado),credito=valor(r.creditoGerado)
    if(BigInt(bruto)!==BigInt(t.centavos)||BigInt(baixado)+BigInt(credito)!==BigInt(bruto))throw Error('RESPOSTA_INVALIDA')
    sessionStorage.removeItem(key)
-   if(ativo.current){setPendente(null);setTutor(null);setMsg('Recebimento registrado: '+dinheiro(bruto)+'. Dívidas baixadas: '+dinheiro(baixado)+'. Crédito gerado: '+dinheiro(credito)+'.');setVersao(v=>v+1)}
+   if(ativo.current){setPendente(null);setTutor(null);setReciboId(t.chave);setTextoRecibo('');setMsg('Recebimento registrado: '+dinheiro(bruto)+'. Dívidas baixadas: '+dinheiro(baixado)+'. Crédito gerado: '+dinheiro(credito)+'.');setVersao(v=>v+1)}
   }catch(e){
    const codigo=e&&typeof e==='object'&&'code' in e?String(e.code):''
    if(primeira&&['22023','22P02','23514','23503','23502','55000','55P03'].includes(codigo)){
     try{sessionStorage.removeItem(key);if(ativo.current){setPendente(null);setMsg('Pagamento recusado e revertido. Atualize os saldos e confira a seleção.');setVersao(v=>v+1)}}catch{if(ativo.current)setMsg('Confira a tentativa pendente antes de registrar outro recebimento.')}
    }else if(ativo.current)setMsg('Operação sem confirmação. Repita com a mesma chave; não registre um novo pagamento.')
   }finally{lock.current=false;if(ativo.current)setEnviando(false)}
+ }
+ async function consultarRecibo(){
+  if(!reciboId)return
+  try{
+   const r=obj(await rpc('recibo',{id:reciboId}))
+   if(r.id!==reciboId||!Array.isArray(r.itens)||typeof r.possuiEstorno!=='boolean')throw Error('RESPOSTA_INVALIDA')
+   const itens=r.itens.map(x=>{const i=obj(x);return (i.pet===null?'Atendimento':str(i.pet))+' — '+dinheiro(valor(i.valor))})
+   const formas={pix:'PIX',dinheiro:'Dinheiro',outro:'Outro'} as const
+   if(r.forma!=='pix'&&r.forma!=='dinheiro'&&r.forma!=='outro')throw Error('RESPOSTA_INVALIDA')
+   const linhas=['KAZA PET — COMPROVANTE DE RECEBIMENTO','Referência: '+reciboId,'Tutor: '+str(r.cliente),'Data: '+str(r.dataEfetiva).split('-').reverse().join('/'),'Forma: '+formas[r.forma],'',...itens,'','Recebido: '+dinheiro(valor(r.bruto)),'Dívidas baixadas: '+dinheiro(valor(r.baixado)),'Crédito gerado: '+dinheiro(valor(r.creditoGerado))]
+   if(r.possuiEstorno)linhas.unshift('ATENÇÃO: HÁ ESTORNO VINCULADO — CONSULTE O FINANCEIRO')
+   if(ativo.current)setTextoRecibo(linhas.join('\n'))
+  }catch{if(ativo.current)setMsg('Não foi possível consultar o comprovante. Confira sua permissão e tente novamente.')}
+ }
+ async function copiarRecibo(){
+  if(!textoRecibo)return
+  try{await navigator.clipboard.writeText(textoRecibo);if(ativo.current)setMsg('Comprovante copiado. Confira o destinatário antes de compartilhar.')}
+  catch{if(ativo.current)setMsg('Selecione e copie o texto do comprovante manualmente.')}
  }
  function submeter(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -117,6 +135,7 @@ export default function FinanceiroReceber({usuarioId}:{usuarioId:string}){
  return <section className="financeiro-v1" aria-label="Contas a receber">
   <header className="fin-cabecalho"><div><span className="fin-eyebrow">HOMOLOGAÇÃO • RECEBIMENTOS</span><h2>Contas a receber</h2><p>Dívidas consolidadas por tutor, de todos os pets.</p></div></header>
   {msg&&<p className="fin-feedback" role="status">{msg}</p>}
+  {reciboId&&!pendente&&<article className="fin-panel"><h3>Comprovante do último recebimento</h3><p>Referência: {reciboId}</p><div className="fin-filtros"><button type="button" onClick={()=>void consultarRecibo()}>Consultar comprovante</button>{textoRecibo&&<button type="button" onClick={()=>void copiarRecibo()}>Copiar para compartilhar</button>}</div>{textoRecibo&&<pre className="fin-recibo-texto">{textoRecibo}</pre>}</article>}
   {pendente&&<article className="fin-panel"><h3>Recebimento aguardando confirmação</h3><p>{dinheiro(String(pendente.centavos))}. A mesma chave será reutilizada. Não registre novamente como uma nova operação.</p><div className="fin-filtros"><button type="button" disabled={enviando} onClick={()=>void enviar(pendente)}>Confirmar novamente</button></div></article>}
   {!pendente&&tutor&&<article className="fin-panel">
    <div className="fin-cabecalho"><div><h3>{tutor.nome}</h3><p>Selecione as dívidas ou use a ordem de vencimento.</p></div><div className="fin-filtros"><button type="button" className="fin-secundario" onClick={()=>{setTutor(null);setMsg('')}} disabled={bloqueado}>Fechar</button></div></div>
