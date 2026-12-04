@@ -49,6 +49,25 @@ begin
  perform financeiro_interno.receber_agrupado_f08c(s,k,c,gen_random_uuid(),'pix',dia,100,array[o1]);
  raise exception 'F08C T05';
  exception when invalid_parameter_value then null; end;
+ -- T15: falha comercial na segunda obrigação reverte inclusive a primeira.
+ -- Injetar recibo comercial inconsistente somente numa subtransação de teste.
+ -- O valor fica no comercial, mas não no livro, provocando recusa da segunda baixa.
+ begin
+  perform public.registrar_recebimento_atendimento_056(jsonb_build_object('atendimentoId',a2,'usuarioId',u,'chaveIdempotencia',gen_random_uuid(),'valor',v2-1,'formaPagamento','pix','dataEfetiva',dia));
+  begin
+   perform financeiro_interno.receber_agrupado_f08c(s,gen_random_uuid(),c,caixa,'pix',dia,total-100,null);
+   raise exception 'F08C T15 deveria recusar';
+  exception when object_not_in_prerequisite_state then
+   if sqlerrm<>'FINANCEIRO_GRUPO_BAIXA_COMERCIAL_FALHOU' then raise; end if;
+  end;
+  if (select saldo_centavos from financeiro_interno.saldos_receber where id=o1)<>v1*100
+   or (select saldo_centavos from financeiro_interno.saldos_receber where id=o2)<>v2*100-100
+   or (select saldo_centavos from financeiro_interno.saldos where conta_id=caixa)<>100
+   or exists(select 1 from public.atendimento_recebimentos where atendimento_id=a1) then raise exception 'F08C T15 atomicidade'; end if;
+  raise exception 'F08C_FIXTURE_ROLLBACK';
+ exception when raise_exception then
+  if sqlerrm<>'F08C_FIXTURE_ROLLBACK' then raise; end if;
+ end;
  -- T06 FIFO paga duas dívidas e R$5 de excedente.
  r:=public.financeiro_receber_f08c('receber',jsonb_build_object('chave',k,'clienteId',c,'contaId',caixa,'forma','pix','data',dia,'centavos',total-100+500));
  if r->>'status'<>'registrado' or r->>'baixado'<>(total-100)::text or r->>'creditoGerado'<>'500' or jsonb_array_length(r->'itens')<>2
@@ -107,6 +126,6 @@ begin
  if has_function_privilege('anon','public.financeiro_receber_f08c(text,jsonb)','EXECUTE')
  or has_function_privilege('service_role','public.financeiro_receber_f08c(text,jsonb)','EXECUTE')
  or has_function_privilege('authenticated','financeiro_interno.receber_agrupado_f08c(uuid,uuid,text,uuid,text,date,bigint,uuid[])','EXECUTE') then raise exception 'F08C ACL'; end if;
- raise notice 'PASS F08C T01-T14';
+ raise notice 'PASS F08C T01-T15';
 end
 $t$;
