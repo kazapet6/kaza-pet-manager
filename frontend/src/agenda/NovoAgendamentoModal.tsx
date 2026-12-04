@@ -318,7 +318,7 @@ function BarraServicosAgenda({ cliente, pet, editarCliente, editarPet, venderCon
     <div className="novo-barra-servicos-acoes">
       <button type="button" onClick={editarCliente}><IconeBarraAgenda tipo="editar" /><span>Editar cliente</span></button>
       <button type="button" onClick={editarPet}><IconeBarraAgenda tipo="pet" /><span>Editar pet</span></button>
-      <button type="button" className="novo-barra-servicos-venda" onClick={venderContrato}><IconeBarraAgenda tipo="pacote" /><span>Vender contrato / pacote</span></button>
+      <button type="button" className="novo-barra-servicos-venda" onClick={venderContrato}><IconeBarraAgenda tipo="pacote" /><span>+ Vender pacote</span></button>
     </div>
   </div>
 }

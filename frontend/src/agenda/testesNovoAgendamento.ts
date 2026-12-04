@@ -146,7 +146,7 @@ teste('NA-LAYOUT01', 'etapa Serviços concentra os três atalhos na mesma barra 
   assert.match(fonteModal, /editarPet=\{\(\) => setEditandoPet\(true\)\}/)
   assert.match(fonteModal, /venderContrato=\{\(\) => setVendendoContrato\(true\)\}/)
   const barra = fonteModal.slice(fonteModal.indexOf('function BarraServicosAgenda'), fonteModal.indexOf('function EtapaServicos'))
-  for (const texto of ['Editar cliente', 'Editar pet', 'Vender contrato / pacote']) assert.ok(barra.includes(texto))
+  for (const texto of ['Editar cliente', 'Editar pet', '+ Vender pacote']) assert.ok(barra.includes(texto))
   const servicos = fonteModal.slice(fonteModal.indexOf('function EtapaServicos'), fonteModal.indexOf('function EtapaDataFuncionario'))
   assert.doesNotMatch(servicos, /venderContrato|Vender contrato/)
   assert.match(servicos, /moeda\(servico\.precoBase\)/)
