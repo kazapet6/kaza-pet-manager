@@ -27,12 +27,12 @@ begin
  and not exists(select 1 from public.atendimento_recebimentos z where z.atendimento_id=x.id)
  and not exists(select 1 from public.atendimento_financeiro f where f.atendimento_id=x.id and f.isento)
  order by x.id limit 1;
- -- T01 pagamento antecipado ainda não habilitado, sem efeito comercial.
+ -- T01 data futura recusada, sem efeito comercial.
  begin
- perform financeiro_interno.receber_comercial_f04b(s,'atendimento',a,k,100,'pix',dia,banco);
+ perform financeiro_interno.receber_comercial_f04b(s,'atendimento',a,k,100,'pix',dia+1,banco);
  raise exception 'F04B T01';
- exception when object_not_in_prerequisite_state then
- if sqlerrm<>'FINANCEIRO_ANTECIPACAO_OU_ATENDIMENTO_LEGADO_REVISAR' then raise; end if; end;
+ exception when invalid_parameter_value then
+ if sqlerrm<>'FINANCEIRO_RECEBIMENTO_COMERCIAL_INVALIDO' then raise; end if; end;
  -- T02 conclusão real e dívida automática.
  r:=financeiro_interno.finalizar_atendimento_f04b(s,a,status_a);
  if r->>'status'<>'atualizado' or r->>'financeiro'<>'obrigacao_registrada' then raise exception 'F04B T02 %',r; end if;
