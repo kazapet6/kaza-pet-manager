@@ -149,6 +149,33 @@ begin
  set constraints all immediate;
  if exists(select 1 from financeiro_interno.lancamentos l join financeiro_interno.partidas p on p.lancamento_id=l.id
   where l.escopo_id=s group by l.id having sum(case when p.lado='D' then p.centavos else -p.centavos end)<>0) then raise exception 'T25 partidas'; end if;
- raise notice 'PASS F03 T01-T25';
+
+ -- T26: crédito gerado hoje não pode ser usado em lançamento de ontem.
+ set constraints all deferred;
+ formas:=jsonb_build_array(jsonb_build_object('contaId',caixa,'forma','dinheiro','centavos',3500));
+ perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c2,dia,formas,0,array[aliena]);
+ o6:=financeiro_interno.registrar_obrigacao_receber(s,gen_random_uuid(),c2,'atendimento',gen_random_uuid(),anterior,dia-1,500);
+ begin
+  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c2,dia-1,vazio,500,array[o6]);
+  raise exception 'T26 crédito retroativo';
+ exception when invalid_parameter_value then
+  if sqlerrm<>'FINANCEIRO_CREDITO_RETROATIVO_EM_REVISAO' then raise; end if;
+ end;
+ -- T27: mesmo um cabeçalho com livro balanceado precisa ter as formas e baixas completas.
+ begin
+  insert into financeiro_interno.lancamentos(escopo_id,chave_idempotencia,origem_tipo,origem_id,data_efetiva,descricao,intencao,quantidade_partidas,registrado_por)
+   values(s,gen_random_uuid(),'recebimento_cliente',gen_random_uuid(),dia,'Teste inconsistente','{}',2,u) returning id into o5;
+  insert into financeiro_interno.partidas(escopo_id,lancamento_id,ordem,conta_id,lado,centavos)
+   values(s,o5,1,caixa,'D',100),(s,o5,2,credito,'C',100);
+  insert into financeiro_interno.recebimentos_clientes(escopo_id,cliente_id,chave_idempotencia,data_efetiva,bruto_centavos,credito_utilizado,credito_gerado,baixado_centavos,lancamento_id,registrado_por,intencao)
+   values(s,c2,gen_random_uuid(),dia,100,0,100,0,o5,u,'{}');
+  set constraints all immediate;
+  raise exception 'T27 sublivro incompleto aceito';
+ exception when check_violation then
+  if sqlerrm<>'FINANCEIRO_RECEBIMENTO_INCONSISTENTE' then raise; end if;
+ end;
+ set constraints all immediate;
+
+ raise notice 'PASS F03 T01-T27';
 end
 $t$;
