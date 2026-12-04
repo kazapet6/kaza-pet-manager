@@ -2,7 +2,7 @@
 do $t$
 declare u uuid; s uuid; c text; ct public.contratos%rowtype; ci public.contrato_ciclos%rowtype;
  caixa uuid; o uuid; dia date:=(clock_timestamp() at time zone 'America/Sao_Paulo')::date;
- instante timestamptz:=clock_timestamp(); r jsonb; n int; novo uuid:=gen_random_uuid(); cols text;
+ instante timestamptz:=clock_timestamp(); r jsonb; n int; novo uuid:=gen_random_uuid(); cols text; restricao text;
 begin
  select id into strict u from auth.users where raw_app_meta_data->>'role'='internal' and deleted_at is null and (banned_until is null or banned_until<=clock_timestamp()) order by id limit 1;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated','app_metadata',jsonb_build_object('role','internal'))::text,true);
@@ -50,16 +50,18 @@ begin
  -- T06 quitação libera avaliação e trigger.
  perform financeiro_interno.receber_cliente(s,gen_random_uuid(),c,dia,jsonb_build_array(jsonb_build_object('contaId',caixa,'forma','pix','centavos',4500)),0,array[o]);
  if not (public.financeiro_situacao_cliente_f04d(c)->>'renovacaoPermitida')::boolean then raise exception 'F04D T06'; end if;
- -- T07 ciclo de teste pode atravessar o gate após quitação. Não representa
- -- materialização/renovação comercial ponta a ponta: INSERT revertido aqui.
+ -- T07 após quitação, o gate libera a tentativa, mas a restrição comercial
+ -- existente de ciclo aberto continua protegendo o contrato. HML não possui
+ -- contrato sem ciclo aberto; não simular conclusão comercial para forçar PASS.
  begin
  insert into public.contrato_ciclos(contrato_id,numero,estado,situacao_financeira,data_ancora_pretendida,dia_semana_pretendido,horario_pretendido,
  modalidade_transporte_pretendida,taxidog_ciclo_id_pretendido,funcionario_responsavel_padrao_id,configuracao_agenda_versao,ocupacao_agenda_versao,motivo_revisao,criado_por)
  values(ct.id,n,'requer_revisao','pendente',ci.data_ancora_pretendida+28,ci.dia_semana_pretendido,ci.horario_pretendido,
  ci.modalidade_transporte_pretendida,ci.taxidog_ciclo_id_pretendido,ci.funcionario_responsavel_padrao_id,ci.configuracao_agenda_versao,null,'Teste F04D',u);
- raise exception 'F04D T07 rollback local';
- exception when raise_exception then
- if sqlerrm<>'F04D T07 rollback local' then raise; end if; end;
+ raise exception 'F04D T07 deveria preservar índice de ciclo aberto';
+ exception when unique_violation then
+ get stacked diagnostics restricao=constraint_name;
+ if restricao<>'contrato_ciclo_um_aberto_idx' then raise; end if; end;
  -- T08: nenhum contrato/ciclo extra persiste dentro da transação de teste.
  if exists(select 1 from public.contratos where id=novo)
  or exists(select 1 from public.contrato_ciclos where contrato_id=ct.id and numero=n) then raise exception 'F04D T08'; end if;
