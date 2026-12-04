@@ -146,8 +146,16 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   const evento = catalogo.eventos.find(e => e.codigo === codigo)
   const tags = catalogo.tags.filter(tag => evento && tag.contextos.includes(evento.contexto))
   const tagsInvalidas = extrairTags(texto).filter(tag => !tags.some(t => t.codigo === tag))
-  const previa = texto.replace(/{{\s*([^{}]*?)\s*}}/g, (_, tag: string) =>
-    tags.find(t => t.codigo === tag.trim())?.exemplo ?? '[' + tag.trim() + ']')
+  const exemplosUltimoBanho: Record<string, string> = {
+    TOTAL_BANHOS_PACOTE: '4', BANHOS_UTILIZADOS: '4', BANHOS_RESTANTES: '0', SALDO_CREDITOS: '0',
+    DATA_PROXIMO_BANHO: 'Não há outro banho neste ciclo',
+  }
+  const previa = texto.replace(/{{\s*([^{}]*?)\s*}}/g, (_, tag: string) => {
+    const chave = tag.trim()
+    if (chave === 'NOME_TUTOR') return 'Mariana'
+    return (codigo === 'ULTIMO_BANHO_PACOTE' ? exemplosUltimoBanho[chave] : undefined)
+      ?? tags.find(t => t.codigo === chave)?.exemplo ?? '[' + chave + ']'
+  })
 
   async function salvar() {
     if (!nome.trim() || salvando) return
