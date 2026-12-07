@@ -58,7 +58,13 @@ O roteiro completo, com as perguntas ainda sem resposta, está em `documentos/RO
 
 **Modo autônomo (proposta, ainda não ativa por inteiro):** o fluxo proposto (branch de trabalho → branch `homologacao` → `producao`, sempre o mesmo SHA testado na HML) está em `documentos/MODO-AUTONOMO.md`. Enquanto a HML não for migrada para a branch `homologacao`, vale o que está descrito logo abaixo.
 
-- **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch `integracao/comercial-mensageria-hml-20261127`, usando `Dockerfile.hml`. Usa o Supabase `jgtctzqieyorhvqxjbpk`. O refazer automático ("Deploy on push") está **a testar**; até lá, clicar em Deploy na mão. Atenção: essa branch está bem atrás da produção, então testar nela ainda não é testar exatamente o que roda na loja.
+**Decisões do dono (07/12/2026):**
+- A HML **não** se atualiza sozinha: o dono **clica em Deploy** no Coolify (painel só por túnel, nunca público). O Claude Code **não** deve propor abrir o painel à internet nem configurar webhook do GitHub para o Coolify.
+- A HML e a produção ficam **na mesma VPS**: builds da HML devem ser feitos **fora do horário de pico** da loja.
+- O trabalho da Agenda que só existia na HML antiga está guardado na branch **`agenda-guardada`**. **Não levar para produção** sem o dono pedir.
+- **Nada é enviado ao GitHub** até o dono dizer "sim" (ele só dará depois de ligar o "Required reviewers" do ambiente `publicacao-comercial`).
+
+- **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch `integracao/comercial-mensageria-hml-20261127`, usando `Dockerfile.hml`. Usa o Supabase `jgtctzqieyorhvqxjbpk`. O refazer automático ("Deploy on push") **não será usado**: o dono clica em Deploy na mão. Atenção: essa branch está bem atrás da produção, então testar nela ainda não é testar exatamente o que roda na loja.
 - **Produção:** o workflow manual "Publicar imagem comercial" (GitHub Actions) exige o SHA completo do commit, roda testes e publica a imagem `ghcr.io/kazapet6/kaza-pet-manager/comercial:<SHA>` pelo ambiente `publicacao-comercial`. Usa o Supabase `fdnjhnzigveoypdkdwkq`. O workflow não mexe no Supabase nem no Coolify.
 - **Trocar a versão no Coolify:** serviço "Kaza Pet Comercial - 78a80a8" → Edit Compose File → trocar o SHA na linha `image:` → Save → "Restart current version". Anotar o SHA anterior antes. **Não mexer** na aplicação "kaza-pet-manager:main-…" nem no serviço "KAZA PET - Natal 2026" (a investigar).
 - **Banco e Edge Functions:** migrations ficam em `supabase/migrations/`. Na produção, quem aplica é o dono, no PowerShell dele (a senha nunca vai ao chat). Sempre HML primeiro e backup antes (`scripts/backup-producao-privado.ps1`). O comando `supabase` não está instalado: usar `npx --yes supabase@2.122.1`. O método exato dos scripts de migration está a confirmar.

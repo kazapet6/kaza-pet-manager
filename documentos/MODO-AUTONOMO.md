@@ -2,6 +2,16 @@
 
 Escrito em 07/12/2026, na branch local `docs/modo-autonomo`. É uma **proposta**: o dono ainda precisa revisar e fazer alguns passos manuais (seção 7).
 
+## Decisões do dono (07/12/2026)
+
+| Tema | Decisão |
+|---|---|
+| **D1, os commits da Agenda da HML antiga** | **Preservar** numa branch chamada **`agenda-guardada`**, **sem levar para produção por enquanto.** A branch já foi criada **só no computador do dono** (aponta para `419b5a7`, a ponta da HML antiga). Ainda **não foi enviada** ao GitHub. |
+| **Atualização da HML (seção 3)** | **Opção A descartada.** O dono **continua clicando em Deploy** na HML. O painel do Coolify **continua acessível só por túnel**, sem endereço público. |
+| **Commit "Valida deploy por webhook" (`b1ecd1e`)** | O dono não sabe o resultado e acha que **provavelmente não funcionou**. Tratado como "não funciona" e fica **sem uso**. |
+| **VPS** | A HML e a produção ficam **na mesma VPS** (servidor "localhost" do Coolify). Builds da HML competem com a produção por processador e memória. |
+| **Envio ao GitHub** | **Nada será enviado** até o dono dizer "sim", o que ele fará **depois de ligar o "Required reviewers"** no ambiente `publicacao-comercial`. |
+
 Objetivo do dono: **aprovar muito menos coisas no dia a dia, mantendo a produção protegida.**
 
 ---
@@ -68,7 +78,7 @@ O arquivo repete as regras duas vezes: uma para o terminal `Bash` e outra para o
 1. **O Claude Code cria uma branch de trabalho** a partir da `homologacao` e altera o código nela. *(Sem perguntar.)*
 2. **Roda sozinho** build, lint e testes. Só segue se tudo passar. *(Sem perguntar.)*
 3. **Guarda a versão** com commits locais, com uma explicação curta do que mudou e como foi testado. *(Sem perguntar.)*
-4. **Pede 1 permissão** para enviar a branch ao GitHub (`git push`), e depois outra para juntá-la na `homologacao`. Quando isso é enviado, a HML se atualiza (seção 3). *(É a "pergunta" do dia a dia; ver nota abaixo.)*
+4. **Pede 1 permissão** para enviar a branch ao GitHub (`git push`), e depois outra para juntá-la na `homologacao`. Depois disso, **o dono clica em Deploy** na HML, no Coolify (seção 3). *(É a "pergunta" do dia a dia; ver nota abaixo.)*
 5. **O dono testa na HML** (hml.kazapetcare.com.br) e diz se está bom.
 6. **Se tem mudança de banco:** o arquivo de migration vai junto no Git. Aplicar na HML primeiro. Na produção, só com o "sim" do dono (regra fixa, seção 4).
 7. **Aprovado na HML:** a `producao` é avançada **para o mesmo commit (SHA) que foi testado**. Assim, o que vai para a loja é exatamente o que foi visto na HML.
@@ -84,7 +94,11 @@ Hoje a HML segue `integracao/comercial-mensageria-hml-20261127`. Conferi no Git:
 - Ela tem **9 commits que a produção não tem** (editar tutor sem sair do agendamento, vender contrato pela Agenda, correções de duplo envio, testes, e um commit vazio de teste do webhook). O 10º commit dos "10" (cadastro rápido) a produção já tem.
 - O `Dockerfile.hml` é **idêntico** nas duas, então a nova branch monta do mesmo jeito.
 
-**🔎 Decisão do dono (D1):** esses 9 commits são trabalho que ainda vai para produção, ou podem ser descartados? Nada será apagado: a branch antiga continua existindo no GitHub. Se forem úteis, eu os trago para a `homologacao` como **a primeira mudança em teste** (e então eles passam pelo fluxo normal).
+**✅ Decisão do dono (D1): preservar, sem levar para produção por enquanto.**
+- Criei, **só no computador do dono**, a branch **`agenda-guardada`**, apontando para `419b5a7` (a ponta da HML antiga). Ela guarda **exatamente** o trabalho da Agenda, sem conflitos.
+- Contagem exata dos "10 commits só da HML antiga": **1** (cadastro rápido, `07a1cb7`) a produção **já tem** com outro código; **1** é um commit de junção (`419b5a7`); **8** têm conteúdo próprio (editar tutor, vender contrato pela Agenda, correções de duplo envio, testes, um workflow de testes e o commit vazio do webhook).
+- A `homologacao` **não** inclui esse trabalho: ela começa **idêntica à `producao`**. Se um dia o dono quiser testar esse trabalho, eu o trago de lá como **uma mudança normal em teste**, passando pelo fluxo.
+- A branch antiga `integracao/comercial-mensageria-hml-20261127` continua existindo no GitHub, **sem ser apagada**.
 
 **Passo a passo seguro:**
 
@@ -105,15 +119,19 @@ Hoje a HML segue `integracao/comercial-mensageria-hml-20261127`. Conferi no Git:
 - Banco da HML: o projeto de testes no Supabase que já existe.
 - Testes e build: rodam no seu computador (e, na publicação, nos servidores gratuitos do GitHub Actions, como hoje).
 
-**Único "custo" escondido:** cada build da HML usa **processador e memória da VPS**. Se a HML e a produção estiverem na **mesma VPS** (provável, mas a confirmar), um build pode deixar a loja um pouco mais lenta por alguns minutos. Prefira atualizar a HML fora do horário de pico.
+**Único "custo" escondido:** cada build da HML usa **processador e memória da VPS**. O dono **confirmou que a HML e a produção ficam na mesma VPS**, então um build da HML pode deixar a loja um pouco mais lenta por alguns minutos. **Clique em Deploy na HML fora do horário de pico.**
 
 ---
 
 ## 3. Atualização automática da HML (sem abrir túnel)
 
-**O problema:** hoje o Coolify só abre por túnel, então o GitHub não consegue avisá-lo de que chegou código novo.
+> ✅ **Decisão do dono: nenhuma das duas opções será usada.** A HML continua sendo atualizada **clicando em Deploy** no Coolify, e o painel do Coolify **continua só por túnel**. O texto abaixo fica como registro do que foi comparado.
+>
+> **O que isso significa na prática:** depois que eu enviar código para a `homologacao` (com o seu "sim"), **você** abre o Coolify pelo túnel, entra no ambiente `homologacao`, abre o aplicativo da HML e clica em **Deploy**. O GitHub **não** avisa o Coolify sozinho. É 1 clique, grátis e não expõe o painel.
+>
+> O commit vazio "Valida deploy por webhook…" (`b1ecd1e`) provavelmente **não funcionou**. Fica tratado como "não funciona".
 
-> 🔎 Existe na HML antiga um commit vazio chamado "Valida deploy por webhook na homologação sem alterar arquivos" (`b1ecd1e`). Parece que isso já foi tentado. **Qual foi o resultado?** (Pergunta P2, "a testar".)
+**O problema original:** o Coolify só abre por túnel, então o GitHub não consegue avisá-lo de que chegou código novo.
 
 ### Opção A: o GitHub avisa o Coolify diretamente (webhook) — **recomendada**
 
@@ -161,7 +179,7 @@ Fora desses dois pontos, o Claude Code **nunca** publica nem altera produção, 
 2. **O banco não tem "desfazer".** Uma mudança de banco errada afeta a loja. O backup só recupera até a hora em que foi feito (e não se sabe se há backup automático no Supabase: P12).
 3. **Erro humano ao trocar o SHA no Coolify**, ou aprovar o "Approve" sem conferir que o SHA é o testado.
 4. **Os testes automáticos não pegam tudo.** Eles não testam o banco real nem as telas no tablet. "Build passou" não significa "está funcionando".
-5. **Tudo numa máquina só.** Builds e atualizações da HML dividem a VPS com a produção; e existem itens no Coolify que ainda não entendemos ("kaza-pet-manager:main-…" e "KAZA PET - Natal 2026") e que não devem ser mexidos sem querer. Se a Opção A for usada, o painel do Coolify passa a ficar exposto à internet.
+5. **Tudo numa máquina só.** Builds e atualizações da HML dividem a VPS com a produção (confirmado pelo dono); e existem itens no Coolify que ainda não entendemos ("kaza-pet-manager:main-…" e "KAZA PET - Natal 2026") e que não devem ser mexidos sem querer. Como o painel continua só por túnel, ele **não** fica exposto à internet.
 
 ## 6. O que conferir a cada publicação (máximo 5)
 
@@ -175,10 +193,9 @@ Fora desses dois pontos, o Claude Code **nunca** publica nem altera produção, 
 
 ## 7. O que o dono precisa fazer manualmente
 
-1. **Revisar** `.claude/settings.json`, este documento e o `CLAUDE.md`, e me dizer "ok" ou o que ajustar. Depois posso enviar as branches ao GitHub, com um "sim" seu.
-2. **No GitHub:** repositório → **Settings → Environments → `publicacao-comercial`** → conferir se **"Required reviewers"** está ligado com você marcado. Se não estiver, ligar. (Isto é o "Approve" da regra fixa.)
-3. **Decidir D1:** o que fazer com os 9 commits que só existem na HML antiga (trazer para testar, ou deixar de lado).
-4. **Decidir a atualização automática:** Opção A (webhook, com endereço público e verificação em duas etapas), ou continuar clicando em Deploy.
-5. **Depois que a branch `homologacao` existir no GitHub:** no Coolify, ambiente `homologacao`, aplicativo da HML → campo **Branch** → trocar para `homologacao` → **Save** → **Deploy**. Conferir `hml.kazapetcare.com.br/healthz`.
-6. **Confirmar** se a HML e a produção ficam na **mesma VPS** (para decidir o horário dos builds).
-7. **Responder** as perguntas abertas do roteiro que ainda faltam (P3, P5, P6, P7, P8, P12, P14, P15).
+**Já decidido (não precisa fazer nada):** D1 (branch `agenda-guardada`), atualização da HML (clicar em Deploy), VPS (mesma para HML e produção).
+
+1. **No GitHub:** repositório → **Settings → Environments → `publicacao-comercial`** → ligar **"Required reviewers"** e marcar você. (Isto é o "Approve" da regra fixa. **Sem isso, a proteção principal não existe.**) *Em andamento, a cargo do dono.*
+2. **Dizer "sim"** para eu enviar ao GitHub. Eu enviaria, nesta ordem e uma por vez: a branch `homologacao`, a branch `agenda-guardada` e a branch `docs/modo-autonomo` (que traz o `CLAUDE.md` novo e as permissões).
+3. **Depois que a `homologacao` existir no GitHub:** no Coolify (pelo túnel), ambiente `homologacao`, aplicativo da HML → campo **Branch** → trocar para `homologacao` → **Save** → **Deploy**, **fora do horário de pico**. Conferir `hml.kazapetcare.com.br/healthz` e entrar no sistema.
+4. **Responder** as perguntas abertas do roteiro que ainda faltam: P3 (agora respondida pela decisão acima), P5 (Required reviewers), P6, P7, P8, P12, P14 e P15.
