@@ -8,12 +8,27 @@ O dono do projeto **não é programador**. Estas regras valem para toda conversa
 - **Explicar o que vai fazer antes de fazer.**
 - Fazer **uma mudança por vez**, com uma explicação curta do que mudou e de como foi testado.
 
-## Autorização (sempre antes de agir)
+## Autorização
 
-- Pedir autorização do dono **antes de qualquer mudança no código**.
-- Pedir autorização **antes de qualquer comando que altere o banco, o GitHub ou a hospedagem**.
-- **Nunca** mexer no banco de produção nem publicar em produção sem o dono dizer **"sim"** claramente.
+### O que o Claude Code faz sem pedir (dia a dia)
+
+- Ler arquivos, alterar código **somente em branch de trabalho** (nunca direto na `producao` nem na `main`), rodar build, lint e testes, e fazer commits e branches **só no computador do dono**.
+- As permissões estão em `.claude/settings.json`. Se um comando não estiver liberado lá, o Claude Code pergunta.
+
+### O que o Claude Code sempre pede antes de fazer
+
+- `git push` (enviar ao GitHub), qualquer comando de banco (`psql`, `supabase`), `docker`, `gh`, chamadas ao Coolify, e **apagar arquivos**.
+- Qualquer comando que altere o banco, o GitHub ou a hospedagem.
 - Sempre **testar primeiro no ambiente de testes** (hml.kazapetcare.com.br).
+
+### REGRA FIXA da produção (não muda, não se negocia)
+
+O dono aprova a produção **somente em dois pontos**:
+
+1. O botão **"Approve"** do ambiente `publicacao-comercial` no GitHub.
+2. O **"sim"** claro do dono para **mudar o banco real** (produção).
+
+Fora desses dois pontos, o Claude Code **nunca** publica nem altera a produção. Também **nunca** aprova nada no lugar do dono, **nunca** troca a imagem no Coolify de produção (o dono faz) e **nunca** mexe no banco de produção sem o "sim". Se houver dúvida se algo é produção, tratar como produção e perguntar.
 
 ## Segurança
 
@@ -40,6 +55,8 @@ O dono do projeto **não é programador**. Estas regras valem para toda conversa
 ## Roteiro de publicação (resumo)
 
 O roteiro completo, com as perguntas ainda sem resposta, está em `documentos/ROTEIRO-DE-PUBLICACAO.md`. Leia-o antes de qualquer publicação.
+
+**Modo autônomo (proposta, ainda não ativa por inteiro):** o fluxo proposto (branch de trabalho → branch `homologacao` → `producao`, sempre o mesmo SHA testado na HML) está em `documentos/MODO-AUTONOMO.md`. Enquanto a HML não for migrada para a branch `homologacao`, vale o que está descrito logo abaixo.
 
 - **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch `integracao/comercial-mensageria-hml-20261127`, usando `Dockerfile.hml`. Usa o Supabase `jgtctzqieyorhvqxjbpk`. O refazer automático ("Deploy on push") está **a testar**; até lá, clicar em Deploy na mão. Atenção: essa branch está bem atrás da produção, então testar nela ainda não é testar exatamente o que roda na loja.
 - **Produção:** o workflow manual "Publicar imagem comercial" (GitHub Actions) exige o SHA completo do commit, roda testes e publica a imagem `ghcr.io/kazapet6/kaza-pet-manager/comercial:<SHA>` pelo ambiente `publicacao-comercial`. Usa o Supabase `fdnjhnzigveoypdkdwkq`. O workflow não mexe no Supabase nem no Coolify.
