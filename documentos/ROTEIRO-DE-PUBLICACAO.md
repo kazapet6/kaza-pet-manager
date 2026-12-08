@@ -2,6 +2,7 @@
 
 Escrito em 07/12/2026, a partir da branch `producao` (commit `3728fbf`), lendo os arquivos do projeto.
 **Atualizado em 07/12/2026** com as respostas do dono (marcadas como 🟢 **Respondido pelo dono**) e com conferências no Git.
+**Atualizado em 08/12/2026:** a HML agora segue a branch `homologacao` (idêntica à `producao`, commit `3728fbf`) e **se atualiza sozinha** quando chega código novo nessa branch. O ambiente `publicacao-comercial` do GitHub tem **"Required reviewers" ligado, sem bypass de administrador**.
 Produção atual: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026).
 
 ## Como ler este roteiro
@@ -20,7 +21,7 @@ Produção atual: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026)
 | Site | hml.kazapetcare.com.br | app.kazapetcare.com.br |
 | Projeto no Supabase | `jgtctzqieyorhvqxjbpk` | `fdnjhnzigveoypdkdwkq` |
 | Receita da imagem (Dockerfile) | `Dockerfile.hml` | `Dockerfile.production` |
-| Quem monta a imagem | ⚠️ Coolify, a partir do código (ver 1) | GitHub Actions (ver 2) |
+| Quem monta a imagem | Coolify, a partir da branch `homologacao` (ver 1) | GitHub Actions (ver 2) |
 | Trava de segurança | O build **falha** se a URL não for a do Supabase de testes | O build **falha** se a URL não for a do Supabase de produção |
 
 ✅ As duas travas estão no código: `Dockerfile.hml` (erros `HML_SUPABASE_URL_INVALID` e `HML_PUBLIC_KEY_REQUIRED`) e `frontend/scripts/verificar-build-producao.mjs`. Por isso é difícil misturar os dois ambientes por engano.
@@ -32,22 +33,20 @@ Produção atual: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026)
 O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `Dockerfile.hml`):
 
 1. ✅ O Claude Code altera o código numa branch de trabalho e roda `npm run build` e os testes (`npm run test:...`) em `frontend/`.
-2. ✅ Quando se abre um pull request para a branch `integracao/comercial-mensageria-hml-20261127`, o GitHub roda sozinho o workflow **"Validar imagens Coolify"**. Ele roda 7 grupos de testes e monta as duas imagens (HML e produção) com uma chave falsa, só para ver se montam e ficam "saudáveis". Ele **não publica nada**.
-3. ✅ A HML é montada **no Coolify**, a partir de uma branch do Git: "usar a branch HML existente, `Dockerfile.hml`, contexto raiz, porta 80, variáveis HML existentes. Reexecutar build no Coolify".
+2. ✅ O workflow **"Validar imagens Coolify"** roda 7 grupos de testes e monta as duas imagens (HML e produção) com uma chave falsa, só para ver se montam e ficam "saudáveis". Ele **não publica nada**.
+   - ⚠️ **Atenção:** no arquivo `.github/workflows/validar-imagens.yml`, o disparo automático está configurado para pull requests **na branch antiga** `integracao/comercial-mensageria-hml-20261127`. Como a HML agora segue a `homologacao`, **pull requests para a `homologacao` não disparam essa validação sozinhos**. Isto ainda não foi corrigido (exige alterar o arquivo do workflow, com o seu "ok"). Enquanto isso, o Claude Code roda build, lint e testes no seu computador antes de entregar.
+3. ✅ A HML é montada **no Coolify**, a partir da branch **`homologacao`**, usando `Dockerfile.hml`, contexto raiz, porta 80 e as variáveis da HML.
 4. ✅ As variáveis da HML (endereço do Supabase de testes e chave pública) ficam **configuradas no Coolify**, não no código.
 5. ✅ Na HML, os recursos de WhatsApp ficam ligados na montagem, mas a **publicação de modelos fica desligada** por padrão. O envio real de mensagens também fica protegido.
 
-**Respostas do dono sobre a HML:**
-- **P1** 🟢 A HML usa a branch **`integracao/comercial-mensageria-hml-20261127`**, com o arquivo `/Dockerfile.hml`, no ambiente **`homologacao`** do Coolify. (Isso confirma o que os arquivos sugeriam.)
-- **P2** 🟢🧪 No Coolify, a HML mostra a opção **"Deploy on push (webhooks)"** (refazer sozinho quando chega código novo). Mas o Coolify só é acessado por um **túnel**, então o aviso do GitHub provavelmente **não chega** lá. Resultado: **a testar**. Até ser testado, **assuma que é preciso clicar em Deploy/Redeploy na mão**.
+**Situação da HML (concluída em 07/12/2026, informada pelo dono):**
+- **P1 ✅ Concluída.** A HML **usa a branch `homologacao`**, com o arquivo `/Dockerfile.hml`, no ambiente **`homologacao`** do Coolify. A branch `homologacao` foi criada **idêntica à `producao`** (commit `3728fbf`) e a HML foi **trocada de branch**. O último deploy no Coolify terminou com **Success** em 07/12/2026.
+- **P2 ✅ Funciona.** O **deploy automático da HML funciona por webhook**: o histórico do Coolify mostra deploys com origem **"Webhook"** bem-sucedidos (commit `419b5a7` e o commit "Valida deploy por webhook"). Ou seja, **um envio (push) para a branch `homologacao` atualiza a HML sozinho, sem túnel e sem clicar em Deploy.** Não há nada novo a configurar.
+- **P3 ✅ Respondida.** A HML passou a montar a partir de uma branch **igual à `producao`** (a `homologacao`), em vez da branch antiga `integracao/…`.
 
-**🚨 Achado importante (conferido no Git):** a branch da HML **não é a mesma linha da produção**.
-- A ponta da HML é o commit `419b5a7` (03/12/2026, "Integrar melhorias da Agenda na homologação").
-- Em relação à produção (`f389003`): **63 commits** da produção **não estão** na HML, e a HML tem **10 commits** que a produção **não tem**.
-- Na prática: **hoje, testar na HML não é testar exatamente o que roda em produção.** Antes de usar a HML para aprovar uma mudança, a branch da HML precisa ser atualizada para incluir a produção (ou a HML passar a montar a partir de uma branch derivada da `producao`).
+**O problema antigo foi resolvido:** antes, a HML estava na branch antiga, com 63 commits a menos que a produção, e testar nela não era testar o que roda na loja. **Agora a `homologacao` e a `producao` são o mesmo commit (`3728fbf`)**, então a HML testa exatamente o código da produção. A branch antiga continua guardada no GitHub, sem ser apagada, e o trabalho da Agenda que só existia nela está na branch `agenda-guardada` (fora da produção).
 
-⚠️ **Pergunta que continua aberta:**
-- **P3.** Depois da branch `producao` existir, a HML deve continuar na branch `integracao/…` (e ser atualizada com a produção) ou passar a montar a partir de uma branch derivada da `producao`? Essa decisão é do dono.
+**⚠️ Efeito prático do deploy automático:** cada envio para a `homologacao` **dispara um build sozinho**, e a HML e a produção ficam na **mesma VPS**. Portanto, **o horário em que a `homologacao` recebe código importa**: prefira fora do horário de pico da loja.
 
 ---
 
@@ -86,7 +85,7 @@ O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `D
 - **Regra provisória:** numa publicação, **mexer somente** no serviço "Kaza Pet Comercial - 78a80a8".
 
 ⚠️ **Perguntas que continuam abertas:**
-- **P5.** O ambiente `publicacao-comercial` do GitHub exige **aprovação de alguém** antes de publicar? Quem aprova?
+- **P5 ✅ Respondida (08/12/2026, pelo dono):** o ambiente `publicacao-comercial` do GitHub tem **"Required reviewers" ligado, sem bypass de administrador**. Ou seja, **a publicação de produção só continua depois que o dono clicar em "Approve"**, e nem um administrador consegue pular essa etapa. (Informação do dono; o Claude Code não consegue conferir essa tela.)
 - **P6.** Os documentos de 28/11 falam em "reverter para o deployment da **Vercel**". A produção hoje roda **só** no Coolify, ou a Vercel ainda existe como reserva?
 
 ### 2.3 ⚠️ Um ponto de atenção sobre o botão "Run workflow"
@@ -103,7 +102,7 @@ O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `D
 1. Código aprovado e testado na HML (seção 1). Dono diz "sim" para ir à produção.
 2. Descobrir o SHA completo da branch a publicar: `git rev-parse <nome-da-branch>`.
 3. No GitHub: **Actions → Publicar imagem comercial → Run workflow**, escolher a branch e colar o SHA completo. ⚠️ (ver 2.3)
-4. Se houver aprovação no ambiente `publicacao-comercial`, aprovar. ⚠️ (P5)
+4. 🟢 O ambiente `publicacao-comercial` exige aprovação (Required reviewers ligado, sem bypass): **o dono clica em "Approve"** no GitHub, depois de conferir que o SHA é o mesmo que foi testado na HML. Sem o "Approve", nada é publicado.
 5. Esperar terminar. Anotar o **digest** que aparece no resumo da execução.
 6. Se a versão traz mudanças no banco ou nas Edge Functions, aplicá-las **antes** de trocar o site (seção 3), com o "sim" do dono.
 7. 🟢 Trocar a imagem no Coolify: serviço **"Kaza Pet Comercial - 78a80a8"** → **Edit Compose File** → trocar o SHA na linha `image:` → **Save** → **"Restart current version"**. **Antes de salvar, anotar o SHA que estava na linha** (é o caminho de volta). Esperar o `/healthz` ficar verde.
@@ -212,7 +211,10 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 
 ### 4.4 HML
 
-✅ A branch `rollback/hml-cards-20261127` (commit `544635e`) é o ponto seguro conhecido para a HML. No Coolify, voltar para a implantação anterior, **sem** `reset` destrutivo no Git e sem mexer em dados.
+✅ Como a HML se atualiza sozinha a cada envio na `homologacao`, o jeito mais simples de voltar é **voltar o código**: a `homologacao` volta ao commit anterior (com o "sim" do dono, pois exige `git push`) e o webhook refaz a HML. Alternativas, sempre **sem** `reset` destrutivo no Git e sem mexer em dados:
+- No Coolify, **reimplantar a implantação anterior** da HML.
+- Ponto seguro antigo conhecido: a branch `rollback/hml-cards-20261127` (commit `544635e`).
+- A branch antiga `integracao/comercial-mensageria-hml-20261127` continua guardada no GitHub, caso um dia seja preciso apontar a HML para ela de novo.
 
 ---
 
@@ -221,11 +223,29 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 ### Respondidas
 | # | Resposta |
 |---|---|
-| P1 | 🟢 Branch `integracao/comercial-mensageria-hml-20261127`, `/Dockerfile.hml`, ambiente `homologacao` do Coolify. |
-| P2 | 🟢🧪 Aparece "Deploy on push (webhooks)", mas o aviso do GitHub provavelmente não chega pelo túnel. **A testar.** Até lá, clicar em Deploy na mão. |
+| P1 | ✅ A HML usa a branch **`homologacao`** (idêntica à `producao`, `3728fbf`), `/Dockerfile.hml`, ambiente `homologacao` do Coolify. Deploy com Success em 07/12/2026. |
+| P2 | ✅ **O deploy automático por webhook funciona.** Um envio para a `homologacao` atualiza a HML sozinho, sem túnel e sem clique. |
+| P3 | ✅ A HML passou a montar a partir da `homologacao`, igual à `producao`. |
 | P4 | 🟢 Serviço "Kaza Pet Comercial - 78a80a8" → Edit Compose File → trocar `image:` → Save → "Restart current version". |
 | P11 | 🟢 `supabase` não está instalado. Usar `npx --yes supabase@2.122.1`. Login: a confirmar. |
+| P5 | ✅ **"Required reviewers" ligado, sem bypass de administrador**, no ambiente `publicacao-comercial` (informado pelo dono em 08/12/2026). |
 | P13 | 🟢 Pacote público. Produção: `f389003d…af2f`. Volta: `59710b14…9629`. |
+
+### Concluídos
+| Item | Situação |
+|---|---|
+| Required reviewers no ambiente `publicacao-comercial` | ✅ Ligado, sem bypass de administrador. |
+| Branch `homologacao` | ✅ Criada e enviada ao GitHub, **idêntica à `producao`** (`3728fbf`). |
+| HML trocada de branch no Coolify | ✅ Agora segue a `homologacao`. Deploy com Success em 07/12/2026. |
+| Deploy automático da HML (webhook) | ✅ Funciona. Nada novo a configurar. |
+| Branch `agenda-guardada` | ✅ Criada e enviada ao GitHub (`419b5a7`). Fora da produção. |
+| Branches `docs/roteiro-publicacao` e `docs/modo-autonomo` | ✅ Enviadas ao GitHub em 07/12/2026. |
+| Tag `producao-2026-12-04` | ✅ No GitHub, apontando para `f389003`. |
+
+### Pendência nova (descoberta em 08/12/2026)
+| Item | Situação |
+|---|---|
+| Validação automática dos pull requests | ⚠️ O arquivo `.github/workflows/validar-imagens.yml` dispara a validação só para pull requests na **branch antiga** `integracao/…`. Para ela rodar em pull requests para a `homologacao`, é preciso **mudar esse arquivo** (uma linha). Fica como proposta, aguardando o "ok" do dono. |
 
 ### Parcialmente respondidas
 | # | Situação |
@@ -236,8 +256,6 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 ### Ainda abertas
 | # | Pergunta |
 |---|---|
-| P3 | A HML continua na branch `integracao/…` ou passa a montar a partir da `producao`? (Hoje ela está **63 commits atrás** da produção.) |
-| P5 | O ambiente `publicacao-comercial` do GitHub exige aprovação? De quem? |
 | P6 | A Vercel ainda existe como reserva de produção? |
 | P7 | Como foi disparado o workflow da última vez, sabendo que ele não está na `main`? |
 | P8 | Onde estão as migrations 040, 041 e 043–047 da pasta `banco/`? |

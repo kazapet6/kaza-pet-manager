@@ -56,15 +56,16 @@ Fora desses dois pontos, o Claude Code **nunca** publica nem altera a produção
 
 O roteiro completo, com as perguntas ainda sem resposta, está em `documentos/ROTEIRO-DE-PUBLICACAO.md`. Leia-o antes de qualquer publicação.
 
-**Modo autônomo (proposta, ainda não ativa por inteiro):** o fluxo proposto (branch de trabalho → branch `homologacao` → `producao`, sempre o mesmo SHA testado na HML) está em `documentos/MODO-AUTONOMO.md`. Enquanto a HML não for migrada para a branch `homologacao`, vale o que está descrito logo abaixo.
+**Modo autônomo (em uso):** o fluxo (branch de trabalho → branch `homologacao` → `producao`, sempre o mesmo SHA testado na HML) está em `documentos/MODO-AUTONOMO.md`.
 
-**Decisões do dono (07/12/2026):**
-- A HML **não** se atualiza sozinha: o dono **clica em Deploy** no Coolify (painel só por túnel, nunca público). O Claude Code **não** deve propor abrir o painel à internet nem configurar webhook do GitHub para o Coolify.
-- A HML e a produção ficam **na mesma VPS**: builds da HML devem ser feitos **fora do horário de pico** da loja.
+**Situação e decisões do dono (atualizado em 08/12/2026):**
+- **Concluído:** "Required reviewers" ligado, **sem bypass de administrador**, no ambiente `publicacao-comercial`; branch `homologacao` criada (idêntica à `producao`, commit `3728fbf`); HML trocada para essa branch no Coolify.
+- A HML **se atualiza sozinha**: cada envio para a branch `homologacao` dispara um deploy por webhook (confirmado no histórico do Coolify). Não há nada novo a configurar. O painel do Coolify continua só por túnel; **não propor** abri-lo à internet.
+- A HML e a produção ficam **na mesma VPS**: como cada envio para a `homologacao` dispara um build, **enviar código para a `homologacao` fora do horário de pico** da loja.
 - O trabalho da Agenda que só existia na HML antiga está guardado na branch **`agenda-guardada`**. **Não levar para produção** sem o dono pedir.
-- **Nada é enviado ao GitHub** até o dono dizer "sim" (ele só dará depois de ligar o "Required reviewers" do ambiente `publicacao-comercial`).
+- `git push` continua pedindo permissão do dono a cada envio.
 
-- **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch `integracao/comercial-mensageria-hml-20261127`, usando `Dockerfile.hml`. Usa o Supabase `jgtctzqieyorhvqxjbpk`. O refazer automático ("Deploy on push") **não será usado**: o dono clica em Deploy na mão. Atenção: essa branch está bem atrás da produção, então testar nela ainda não é testar exatamente o que roda na loja.
+- **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch **`homologacao`**, usando `Dockerfile.hml`, e se atualiza sozinho (webhook). Usa o Supabase `jgtctzqieyorhvqxjbpk`. Como a `homologacao` parte idêntica à `producao`, testar nela é testar o código que roda na loja. O **banco** da HML pode estar diferente do de produção (a conferir). A branch antiga `integracao/comercial-mensageria-hml-20261127` continua guardada no GitHub, sem uso. Pendência: a validação automática de pull requests (`.github/workflows/validar-imagens.yml`) ainda aponta para essa branch antiga.
 - **Produção:** o workflow manual "Publicar imagem comercial" (GitHub Actions) exige o SHA completo do commit, roda testes e publica a imagem `ghcr.io/kazapet6/kaza-pet-manager/comercial:<SHA>` pelo ambiente `publicacao-comercial`. Usa o Supabase `fdnjhnzigveoypdkdwkq`. O workflow não mexe no Supabase nem no Coolify.
 - **Trocar a versão no Coolify:** serviço "Kaza Pet Comercial - 78a80a8" → Edit Compose File → trocar o SHA na linha `image:` → Save → "Restart current version". Anotar o SHA anterior antes. **Não mexer** na aplicação "kaza-pet-manager:main-…" nem no serviço "KAZA PET - Natal 2026" (a investigar).
 - **Banco e Edge Functions:** migrations ficam em `supabase/migrations/`. Na produção, quem aplica é o dono, no PowerShell dele (a senha nunca vai ao chat). Sempre HML primeiro e backup antes (`scripts/backup-producao-privado.ps1`). O comando `supabase` não está instalado: usar `npx --yes supabase@2.122.1`. O método exato dos scripts de migration está a confirmar.
