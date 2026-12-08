@@ -2,7 +2,7 @@ name: Validar imagens Coolify
 
 on:
   pull_request:
-    branches: [integracao/comercial-mensageria-hml-20261127]
+    branches: [homologacao, integracao/comercial-mensageria-hml-20261127]
   workflow_dispatch:
   workflow_call:
 
