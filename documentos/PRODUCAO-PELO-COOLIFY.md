@@ -2,6 +2,17 @@
 
 Escrito em 08/12/2026, na branch local `docs/producao-coolify`. **É só um plano.** Nada foi feito no Coolify, no Supabase nem no GitHub, e nada foi enviado ao GitHub.
 
+**Atualizado em 08/12/2026** com as respostas do dono (tabela abaixo).
+
+## Decisões e respostas do dono (08/12/2026)
+
+| Tema | Resposta |
+|---|---|
+| **P1, variáveis do menu de mensageria** | 🟢 `VITE_MENSAGERIA_PRODUCAO_LEITURA` = **`true`**. `VITE_MENSAGERIA_PRODUCAO_EMPRESA` = `805d7c9c-65be-4666-bc20-15ed35ff14c2`. `VITE_MENSAGERIA_PRODUCAO_UNIDADE` = `23fa02db-efc5-495c-aec4-1592b663c48d`. (São identificadores, não são senhas nem chaves.) |
+| **P2, origem do código no Coolify** | 🟢 A HML usa o **GitHub App `kaza-pet-coolify`**. O recurso de produção usa **o mesmo**. |
+| **P3, horário da troca do domínio** | 🟢 **Não há horário fixo.** O dono escolhe na hora, com a tela do Coolify aberta. **Uma parada de 2 a 6 minutos não é problema para a loja.** |
+| **P4, portão de aprovação** | 🟢 **Confirmado:** o **clique do dono em "Deploy"** no Coolify, com **Auto Deploy desligado**, **substitui o "Approve" do GitHub** enquanto o GitHub Actions estiver bloqueado. O "sim" para mudar o banco real continua igual. |
+
 **Por que:** o GitHub Actions está bloqueado por um problema de cobrança da conta. Então o workflow "Publicar imagem comercial" (que montava a imagem de produção) não está disponível. A HML já é montada pelo próprio Coolify, a partir do Git. O plano é fazer o mesmo na produção.
 
 **Como ler:** ✅ = está nos arquivos (conferido). 🟢 = informado pelo dono. ⚠️ = não dá para saber só pelos arquivos (vira pergunta no fim). Os nomes dos botões e menus do Coolify abaixo **podem variar** conforme a versão. Eu não vejo as telas, então confira o nome na sua tela.
@@ -21,11 +32,12 @@ Escrito em 08/12/2026, na branch local `docs/producao-coolify`. **É só um plan
 
 ✅ A branch `producao` (commit `3728fbf`) é o `f389003` mais um único commit, o `CLAUDE.md`. O `Dockerfile.production`, o `Dockerfile.production.dockerignore`, o `deploy/comercial.nginx.conf` e o verificador de montagem são **idênticos**. Ou seja, o site montado pelo Coolify será **o mesmo código** que roda hoje.
 
-### O que muda na forma de aprovar (⚠️ precisa da sua confirmação)
+### O que muda na forma de aprovar (✅ confirmado pelo dono em 08/12/2026)
 
-- Hoje, a regra fixa do `CLAUDE.md` diz que você aprova com o botão **"Approve"** do GitHub. Esse botão **faz parte do workflow bloqueado**. No caminho pelo Coolify, ele **não existe**.
-- Proposta: o seu **portão de aprovação passa a ser o seu clique em "Deploy"** no recurso de produção do Coolify, **com o "Auto Deploy" desligado**. Assim, nada sobe para a loja sem você clicar. O "sim" para mudar o banco real continua igual.
-- Enquanto isso não for confirmado por você, o `CLAUDE.md` **mantém a regra antiga** e só registra este plano como proposta.
+- Antes, a regra fixa dizia que você aprova com o botão **"Approve"** do GitHub. Esse botão **faz parte do workflow bloqueado**. No caminho pelo Coolify, ele **não existe**.
+- **Decisão confirmada:** o seu **portão de aprovação é o seu clique em "Deploy"** no recurso de produção do Coolify, **com o "Auto Deploy" desligado**. Nada sobe para a loja sem você clicar. O "sim" para mudar o banco real continua igual.
+- **Consequência para o Claude Code:** ele **nunca** clica em Deploy, nunca liga o Auto Deploy e nunca mexe no Coolify. Quem clica é só você.
+- ⚠️ **Detalhe importante:** quando você clicar em Deploy, o Coolify monta **a ponta da branch `producao` naquele momento**. Por isso, **ninguém deve enviar nada para a `producao` entre agora e o clique** (o Claude Code não fará isso sem o seu "sim"). No log do deploy, confira que o commit é o esperado.
 
 ### O que não será mexido
 
@@ -46,9 +58,9 @@ O site é montado como arquivos fixos (Vite + nginx). Por isso estas variáveis 
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | **Sim.** O build **falha** se for diferente. | Exatamente `https://fdnjhnzigveoypdkdwkq.supabase.co` (é o endereço público do projeto de produção, não é segredo). | Valor fixo, está no próprio código (`verificar-build-producao.mjs`). |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | **Sim.** O build **falha** se não for uma chave pública válida. | A **chave pública** ("publishable key") do projeto de **produção**. O formato aceito é `sb_publishable_…`, ou a chave "anon" antiga do mesmo projeto. | **Painel do Supabase de produção → Project Settings → API Keys → "Publishable key".** É uma chave feita para ir dentro do site, mas **não cole no chat nem em arquivo**: digite direto no Coolify. **Nunca use** a chave "secret"/"service_role": o verificador a recusa. |
-| `VITE_MENSAGERIA_PRODUCAO_LEITURA` | Tem padrão `false` no Dockerfile. | `true` ou `false`. **Precisa ser igual ao da imagem que roda hoje**, senão a tela muda. Com `true`, aparece o menu de Mensageria para o administrador do WhatsApp e o bloco de consentimento no cadastro. Com `false`, não aparecem. | ⚠️ **Pergunta 1.** O valor atual está nas **Variáveis do GitHub** (repositório → Settings → Secrets and variables → Actions → aba **Variables**), usadas na montagem da imagem de 04/12. |
-| `VITE_MENSAGERIA_PRODUCAO_EMPRESA` | Só era exigida pelo workflow antigo quando `LEITURA=true`. | Um código de identificação (não é segredo). No código do site eu **não encontrei nenhum uso** dessa variável. | Mesmas Variáveis do GitHub. Para ficar igual à imagem atual, repita o mesmo valor. Se `LEITURA=false`, pode ficar vazia. |
-| `VITE_MENSAGERIA_PRODUCAO_UNIDADE` | Idem. | Idem. | Idem. |
+| `VITE_MENSAGERIA_PRODUCAO_LEITURA` | Tem padrão `false` no Dockerfile. **Defina explicitamente.** | 🟢 **`true`** (informado pelo dono). Precisa ser igual ao da imagem que roda hoje. Com `true`, aparece o menu de Mensageria para o administrador do WhatsApp e o bloco de consentimento no cadastro. | Resposta do dono (P1). Vem das Variáveis do GitHub usadas na montagem da imagem de 04/12. |
+| `VITE_MENSAGERIA_PRODUCAO_EMPRESA` | Obrigatória quando `LEITURA=true`, pela regra do workflow antigo. | 🟢 `805d7c9c-65be-4666-bc20-15ed35ff14c2` (identificador, não é segredo). No código do site eu **não encontrei nenhum uso** dessa variável, mas repita o valor para a montagem ficar igual à da imagem atual. | Resposta do dono (P1). |
+| `VITE_MENSAGERIA_PRODUCAO_UNIDADE` | Idem. | 🟢 `23fa02db-efc5-495c-aec4-1592b663c48d` (identificador, não é segredo). | Resposta do dono (P1). |
 
 ### O que **não** criar
 
@@ -79,14 +91,14 @@ Faça tudo pelo túnel, como hoje. **Parte A e B não mexem na loja** (só a mon
 
 ### Parte A: criar e montar o recurso novo (sem risco para a loja)
 
-1. **Antes de tudo**, abra o serviço atual "Kaza Pet Comercial - 78a80a8" e **tire um print** (ou anote) do campo **Domains** e da linha **`image:`** em "Edit Compose File". Isso é o seu caminho de volta. **Não altere nada** nele.
+1. **Antes de tudo**, abra o serviço atual "Kaza Pet Comercial - 78a80a8" e **tire um print** (ou anote) do campo **Domains** e da linha **`image:`** em "Edit Compose File". **Anote todos os domínios que aparecerem**, não só o `app.kazapetcare.com.br` (pode haver mais de um, por exemplo com `www`). Isso é o seu caminho de volta. **Não altere nada** nele. *(Cuidado ao compartilhar esse print comigo: o Compose pode ter variáveis. Se quiser me mostrar, descreva só os domínios.)*
 2. No ambiente **`production`**, clique em **+ New** (novo recurso) → **Application**.
-3. Escolha de onde vem o código. **Use o mesmo tipo de origem que a HML já usa** (⚠️ Pergunta 2). O repositório é `kazapet6/kaza-pet-manager`, servidor **localhost**, branch **`producao`**.
+3. Escolha de onde vem o código: 🟢 **o GitHub App `kaza-pet-coolify`**, o mesmo que a HML usa. Repositório `kazapet6/kaza-pet-manager`, servidor **localhost**, branch **`producao`**.
 4. Em **Build Pack**, escolha **Dockerfile**. **Base Directory:** `/`. **Dockerfile Location:** `/Dockerfile.production`.
 5. **Nome:** `Kaza Pet Comercial (montado pelo Coolify)`. Assim ninguém confunde com o serviço antigo.
 6. **Porta (Ports Exposes):** `80`.
 7. **Domínio:** **não coloque** `app.kazapetcare.com.br` ainda. Deixe o endereço automático que o Coolify gera (o tipo `…sslip.io`). Esse é o seu **endereço temporário**.
-8. Abra **Environment Variables** e crie as variáveis da seção 2, **digitando os valores direto no Coolify**, marcadas como **disponíveis na montagem**. Não coloque nenhuma variável de teste da HML.
+8. Abra **Environment Variables** e crie as **5** variáveis da seção 2, **digitando os valores direto no Coolify**, marcadas como **disponíveis na montagem**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (a chave você pega no painel do Supabase de produção e **digita só no Coolify**), `VITE_MENSAGERIA_PRODUCAO_LEITURA=true`, `VITE_MENSAGERIA_PRODUCAO_EMPRESA` e `VITE_MENSAGERIA_PRODUCAO_UNIDADE`. Não coloque nenhuma variável de teste da HML. Se a sua tela oferecer a opção **"Use Docker Build Secrets"**, **deixe desligada**: o `Dockerfile.production` lê as variáveis como argumentos de montagem.
 9. Abra as configurações do recurso e **desligue o "Auto Deploy"** (pode aparecer como "Deploy on push" ou "Webhooks"). **Confira de novo que está desligado antes de seguir.** Se ficar ligado, qualquer envio para a `producao` refaria o site da loja sem o seu clique.
 10. Ligue a **verificação de saúde** com caminho `/healthz`, porta `80`.
 11. Escolha um **momento calmo** (o build usa processador e memória da mesma máquina da loja) e clique em **Deploy**. Acompanhe o **log**:
@@ -103,12 +115,12 @@ Faça tudo pelo túnel, como hoje. **Parte A e B não mexem na loja** (só a mon
 
 ### Parte C: trocar o domínio (janela combinada)
 
-**Horário recomendado:** ⚠️ Pergunta 3. Sem saber o horário da loja, a recomendação é **antes da loja abrir** (ou o período mais calmo que você conhece). **Evite** sexta à tarde, sábado e qualquer hora de agenda cheia. Reserve **30 minutos livres**, sem fazer mais nada no Coolify.
+**Horário:** 🟢 **Não há horário fixo.** Você escolhe **na hora, com a tela do Coolify aberta.** Só cuide de reservar **cerca de 30 minutos livres**, sem fazer mais nada no Coolify, e de ter o print do passo 1 à mão. Se a agenda estiver no meio de um atendimento importante, espere um pouco; fora isso, não há restrição.
 
-**Tempo esperado fora do ar:** **de 2 a 6 minutos** (estimativa). A razão: o domínio sai de um recurso e entra no outro, e o Coolify precisa reiniciar os dois. ⚠️ **Isto é uma estimativa**, não dá para saber só pelos arquivos. Na primeira vez, **anote o tempo real**.
+**Tempo esperado fora do ar:** **de 2 a 6 minutos** (estimativa). 🟢 **O dono informou que uma parada dessa duração não é problema para a loja.** A razão do tempo: o domínio sai de um recurso e entra no outro, e o Coolify precisa reiniciar os dois. ⚠️ É uma estimativa, não dá para saber só pelos arquivos. Na primeira vez, **anote o tempo real**. Se passar de **10 minutos** sem o site responder, **volte atrás** (seção 4) em vez de insistir.
 
 16. Revise a **seção 5** deste documento. Se algum item não estiver conferido, **não troque**.
-17. **Serviço antigo** "Kaza Pet Comercial - 78a80a8": no campo **Domains**, **apague** `app.kazapetcare.com.br`, clique em **Save** e depois em **"Restart current version"** (ou o botão equivalente que aplica a mudança). **A loja fica fora do ar a partir daqui.**
+17. **Serviço antigo** "Kaza Pet Comercial - 78a80a8": no campo **Domains**, **apague** `app.kazapetcare.com.br` (e qualquer outro domínio da loja que esteja nesse campo, conforme o seu print), clique em **Save** e depois em **"Restart current version"** (ou o botão equivalente que aplica a mudança). **A loja fica fora do ar a partir daqui.**
 18. **Recurso novo:** no campo **Domains**, coloque `https://app.kazapetcare.com.br`, clique em **Save** e depois em **Deploy** (ou **Restart/Redeploy**, o que a sua tela oferecer para aplicar o domínio). O build deve ser mais rápido, porque aproveita o cache da montagem anterior.
 19. Espere o status ficar **Running** e saudável. Abra `https://app.kazapetcare.com.br/healthz`: deve mostrar **`ok`**. Se o navegador mostrar a versão antiga do site, atualize com **Ctrl+F5**.
 20. **Prova completa (curta, sem alterar dados):** entre no sistema, abra a Agenda do dia e abra o **Novo agendamento** até aparecer um **preço simulado** (isso chama uma função do servidor, só para ler e calcular). Se aparecer, as funções estão respondendo para o domínio novo. **Não faça venda de teste.**
@@ -144,19 +156,23 @@ ghcr.io/kazapet6/kaza-pet-manager/comercial:f389003d6ba94e0bebb0b96d593aad4c4a00
 
 | # | Risco | O que conferir antes de trocar |
 |---|---|---|
-| 1 | **Variáveis diferentes da imagem atual** (principalmente `VITE_MENSAGERIA_PRODUCAO_LEITURA`) mudam o que aparece na tela, sem erro nenhum. | O menu de Mensageria aparece **igual** no site novo (endereço temporário) e no site atual, para o mesmo usuário. |
+| 1 | **Variáveis diferentes da imagem atual** (principalmente `VITE_MENSAGERIA_PRODUCAO_LEITURA`, que é `true`) mudam o que aparece na tela, sem erro nenhum. | Conferiu, no recurso novo, as 5 variáveis (`LEITURA=true` e os dois identificadores). O menu de Mensageria aparece **igual** no site novo (endereço temporário) e no site atual, para o mesmo usuário administrador. |
 | 2 | **Auto Deploy ligado por engano**: qualquer envio para a branch `producao` refaria a loja sem o seu clique. | Na tela do recurso novo, o Auto Deploy está **desligado**. Confira de novo logo antes do passo 17. |
 | 3 | **Teste temporário incompleto**: as funções do servidor recusam o endereço temporário, então os fluxos principais (agendar, vender, concluir) **não foram testados** antes da troca. | Entendeu que a prova completa só vem depois da troca, e tem o **caminho de volta pronto** (print do passo 1 em mãos). |
 | 4 | **Build pesado na mesma máquina da loja** pode deixar o sistema lento. | O build e o teste da Parte A/B foram feitos **fora do horário de pico**, e o log terminou sem erro de memória. |
-| 5 | **Tempo fora do ar maior que o previsto**, ou erro ao trocar o domínio. | Janela calma, 30 minutos livres, **ninguém usando a agenda**, e o print do campo Domains do serviço antigo. |
+| 5 | **Tempo fora do ar maior que o previsto**, ou erro ao trocar o domínio (inclusive esquecer um segundo domínio no serviço antigo). | 30 minutos livres, o print de **todos** os domínios do serviço antigo, e a regra: **passou de 10 minutos, volta atrás.** |
 | 6 | **Mexer no recurso errado** ("main-…", "Natal 2026", HML, worker) ou em outra configuração do serviço antigo. | Só tocar nos **dois** recursos: o antigo (somente o campo do domínio) e o novo. |
 | 7 | **Montar uma versão diferente da esperada.** | No log do deploy aparece o commit **`3728fbf`** (código igual ao `f389003`), e o `/healthz` do temporário mostra `ok`. |
 
 ---
 
-## 6. Perguntas que precisam da sua resposta
+## 6. Perguntas
 
-1. **(P1)** Qual é o valor atual de `VITE_MENSAGERIA_PRODUCAO_LEITURA` (e, se for `true`, de `…_EMPRESA` e `…_UNIDADE`) nas **Variáveis do GitHub**? **Dica:** você vê o menu "Mensageria" no site de produção hoje? Se sim, provavelmente é `true`.
-2. **(P2)** Como a HML está ligada ao GitHub no Coolify (repositório público, GitHub App ou chave de deploy)? Quero que o recurso de produção use o **mesmo tipo**.
-3. **(P3)** Que horário a loja abre e fecha, e qual é o período mais calmo? Isso decide a janela.
-4. **(P4)** Você confirma que o **seu clique em "Deploy"** (com Auto Deploy desligado) substitui o **"Approve" do GitHub** como o seu portão, enquanto o GitHub Actions estiver bloqueado?
+**Respondidas em 08/12/2026:** P1 (variáveis de mensageria), P2 (GitHub App `kaza-pet-coolify`), P3 (sem horário fixo, parada de 2 a 6 minutos aceita) e P4 (o clique em Deploy substitui o "Approve"). Os valores estão nas tabelas acima.
+
+**O que falta antes de começar (o passo 1 em si não depende de nada disto):**
+
+1. **Chave pública do Supabase de produção** à mão (painel do Supabase de produção → Project Settings → API Keys → "Publishable key"), para digitar no Coolify no passo 8. Só é preciso a partir do passo 8.
+2. **Ninguém envia nada para a branch `producao`** entre agora e o seu clique em Deploy. O Claude Code não fará isso sem o seu "sim".
+3. **Domínios do serviço antigo:** o passo 1 é justamente descobrir se há **mais de um** (por exemplo com `www`). Se houver, me avise antes da Parte C.
+4. **Se a sua tela do Coolify for diferente** do que descrevi (os nomes dos botões variam por versão), descreva o que aparece, **sem mostrar variáveis nem chaves**, e eu ajusto o passo.
