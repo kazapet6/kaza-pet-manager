@@ -3,7 +3,11 @@
 Escrito em 07/12/2026, a partir da branch `producao` (commit `3728fbf`), lendo os arquivos do projeto.
 **Atualizado em 07/12/2026** com as respostas do dono (marcadas como 🟢 **Respondido pelo dono**) e com conferências no Git.
 **Atualizado em 08/12/2026:** a HML agora segue a branch `homologacao` (idêntica à `producao`, commit `3728fbf`) e **se atualiza sozinha** quando chega código novo nessa branch. O ambiente `publicacao-comercial` do GitHub tem **"Required reviewers" ligado, sem bypass de administrador**.
-Produção atual: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026).
+**Atualizado em 08/12/2026 (migração concluída):** a produção **passou a ser montada pelo próprio Coolify**, a partir da branch `producao`, com `/Dockerfile.production`, **Auto Deploy desligado**. **Quem aprova a publicação é o clique do dono em "Deploy"** no Coolify. O **GitHub Actions saiu do caminho de produção** (conta com trava de cobrança). Detalhes e a volta atrás atual: `PRODUCAO-PELO-COOLIFY.md`.
+
+> **Como ler o resto deste roteiro:** as seções 2.1, 2.3 e 2.4 e partes da 4.1 descrevem o **caminho antigo** (workflow "Publicar imagem comercial" + troca da linha `image:`). Foram mantidas como **registro histórico e como plano de reserva** caso o GitHub Actions volte. **O caminho que vale hoje está na seção 2.0.**
+
+Código de produção: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026), agora montado pelo Coolify a partir da `producao` (`3728fbf`, mesmo código).
 
 ## Como ler este roteiro
 
@@ -21,7 +25,7 @@ Produção atual: commit `f389003d6ba94e0bebb0b96d593aad4c4a00af2f` (04/12/2026)
 | Site | hml.kazapetcare.com.br | app.kazapetcare.com.br |
 | Projeto no Supabase | `jgtctzqieyorhvqxjbpk` | `fdnjhnzigveoypdkdwkq` |
 | Receita da imagem (Dockerfile) | `Dockerfile.hml` | `Dockerfile.production` |
-| Quem monta a imagem | Coolify, a partir da branch `homologacao` (ver 1) | GitHub Actions (ver 2) |
+| Quem monta a imagem | Coolify, a partir da branch `homologacao`, **automático por webhook** (ver 1) | **Coolify**, a partir da branch `producao`, **só quando o dono clica em Deploy** (ver 2.0) |
 | Trava de segurança | O build **falha** se a URL não for a do Supabase de testes | O build **falha** se a URL não for a do Supabase de produção |
 
 ✅ As duas travas estão no código: `Dockerfile.hml` (erros `HML_SUPABASE_URL_INVALID` e `HML_PUBLIC_KEY_REQUIRED`) e `frontend/scripts/verificar-build-producao.mjs`. Por isso é difícil misturar os dois ambientes por engano.
@@ -52,7 +56,25 @@ O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `D
 
 ## 2. Como uma mudança chega à produção (app.kazapetcare.com.br)
 
-### 2.1 O que o GitHub faz (✅ confirmado em `.github/workflows/publicar-imagem-comercial.yml`)
+### 2.0 ✅ Caminho em vigor desde 08/12/2026 (produção montada pelo Coolify)
+
+**Estado:** `app.kazapetcare.com.br` é atendido pelo recurso **"kaza-pet-manager:producao-ouagmacfti8890y0kicxbfut"** (ambiente `production`), montado da branch **`producao`**, Dockerfile `/Dockerfile.production`, porta 80, **Auto Deploy desligado**. Conferido pelo dono: login, painel, Agenda com dados reais, menu "Mensageria" e `/healthz` = `ok`.
+
+**Passo a passo para publicar uma versão nova:**
+1. Código aprovado e testado na HML (seção 1). Anotar o SHA testado.
+2. Se há mudança de banco ou de Edge Functions: backup, HML primeiro e **"sim" do dono** (seção 3), **antes** de publicar o site.
+3. Com o **"sim" do dono**, avançar a branch `producao` **para o mesmo SHA testado** (`git push` pede permissão).
+4. **O dono clica em "Deploy"** no recurso de produção do Coolify, em horário calmo (o build usa a mesma VPS da loja), e confere no log que o commit é o esperado.
+5. Conferir `app.kazapetcare.com.br/healthz` (deve mostrar `ok`), entrar no sistema e abrir a Agenda.
+6. Marcar a versão no Git com uma tag (ex.: `producao-AAAA-MM-DD`).
+
+**Regras:** o Claude Code **nunca** clica em Deploy, nunca liga o Auto Deploy, nunca mexe no Coolify e nunca envia nada para a `producao` sem o "sim" do dono (o Coolify monta a ponta da branch no momento do clique).
+
+**Plano de volta (serviço antigo guardado):** o serviço "Kaza Pet Comercial - 78a80a8" está **parado**, com o domínio temporário `http://antigo.189.24.21.185.sslip.io`, e imagem `f389003d6ba94e0bebb0b96d593aad4c4a00af2f`. Para voltar: editar o domínio dele de volta para `https://app.kazapetcare.com.br`, remover o domínio do recurso novo e reiniciar os dois. Detalhes em `PRODUCAO-PELO-COOLIFY.md`.
+
+---
+
+### 2.1 (caminho antigo, fora de uso) O que o GitHub fazia (✅ confirmado em `.github/workflows/publicar-imagem-comercial.yml`)
 
 - **Workflow:** "Publicar imagem comercial". Só roda **quando alguém manda**, manualmente (`workflow_dispatch`). Não roda sozinho.
 - **O que você informa:** o campo `sha_aprovado`, com o **código completo do commit (40 caracteres)** que foi revisado e aprovado.
@@ -66,7 +88,9 @@ O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `D
   - Anota no resumo da execução o **digest** da imagem (`sha256:…`), que é a "impressão digital" dela.
 - ✅ **O workflow não mexe no Supabase e não avisa o Coolify.** Ele só entrega a imagem pronta no GHCR.
 
-### 2.2 O que o Coolify faz
+### 2.2 (caminho antigo, fora de uso) O que o Coolify fazia
+
+> Esta seção descreve a troca da linha `image:` do serviço antigo. Hoje esse serviço está **parado** (plano de volta). Mantida como registro.
 
 ✅ Pelos documentos: o Coolify roda numa VPS (Hostinger), recebe a imagem, expõe a **porta 80**, e usa o endereço `/healthz` para saber se o site está saudável. Antes de trocar, deve-se **registrar o digest/SHA da imagem que está rodando** (para poder voltar).
 
@@ -97,7 +121,9 @@ O que os arquivos dizem (`documentos/mensageria/GO-HML-COOLIFY-20261127.md` e `D
 
 > Correção da minha conversa anterior: eu disse que os workflows "podem mencionar a `main`". Conferi: **não mencionam**. O que importa é o contrário: eles só existem fora da `main`.
 
-### 2.4 Passo a passo previsto para publicar (a confirmar com as respostas acima)
+### 2.4 (caminho antigo, fora de uso) Passo a passo que era previsto para publicar
+
+> **Substituído pela seção 2.0.** Só volta a valer se o GitHub Actions for liberado e o dono decidir retomar o workflow.
 
 1. Código aprovado e testado na HML (seção 1). Dono diz "sim" para ir à produção.
 2. Descobrir o SHA completo da branch a publicar: `git rev-parse <nome-da-branch>`.
@@ -176,6 +202,8 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 
 ### 4.1 Site (frontend), é a volta mais fácil e segura
 
+> **Volta atual (08/12/2026), a primeira a tentar:** devolver o domínio ao serviço antigo "Kaza Pet Comercial - 78a80a8" (parado, imagem `f389003…`), remover o domínio do recurso novo e reiniciar os dois (seção 2.0 e `PRODUCAO-PELO-COOLIFY.md`). **Antes de cada Deploy**, anote qual commit está rodando. O texto abaixo é o método antigo por troca de `image:`, ainda válido para o serviço antigo.
+
 1. ✅ Cada imagem fica guardada no GHCR com o **SHA do commit** no nome. A versão antiga continua lá.
 2. **Antes de cada publicação**, anotar o SHA que está na linha `image:` do Coolify.
 3. 🟢 **P13 respondida pelo dono:** o pacote `ghcr.io/kazapet6/kaza-pet-manager/comercial` é **público**. Os dois SHAs conhecidos hoje:
@@ -234,6 +262,8 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 ### Concluídos
 | Item | Situação |
 |---|---|
+| **Produção migrada para o Coolify** | ✅ **08/12/2026.** Recurso "kaza-pet-manager:producao-…", branch `producao`, `/Dockerfile.production`, Auto Deploy desligado, deploy manual pelo dono. Serviço antigo parado como plano de volta. |
+| Aprovação da produção | 🟢 Clique do dono em **"Deploy"** no Coolify (substitui o "Approve" do GitHub, enquanto o GitHub Actions estiver bloqueado). |
 | Required reviewers no ambiente `publicacao-comercial` | ✅ Ligado, sem bypass de administrador. |
 | Branch `homologacao` | ✅ Criada e enviada ao GitHub, **idêntica à `producao`** (`3728fbf`). |
 | HML trocada de branch no Coolify | ✅ Agora segue a `homologacao`. Deploy com Success em 07/12/2026. |
@@ -245,7 +275,7 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 ### Pendência nova (descoberta em 08/12/2026)
 | Item | Situação |
 |---|---|
-| Validação automática dos pull requests | ⚠️ O arquivo `.github/workflows/validar-imagens.yml` dispara a validação só para pull requests na **branch antiga** `integracao/…`. Para ela rodar em pull requests para a `homologacao`, é preciso **mudar esse arquivo** (uma linha). Fica como proposta, aguardando o "ok" do dono. |
+| Validação automática dos pull requests | ✅ A linha do `.github/workflows/validar-imagens.yml` já inclui a `homologacao` (commit `ccb95b4`, na branch `docs/modo-autonomo`; só vale na prática quando chegar à branch alvo). ⚠️ Com o GitHub Actions bloqueado por cobrança, essa validação **não roda por enquanto**. |
 
 ### Parcialmente respondidas
 | # | Situação |
@@ -257,7 +287,7 @@ Toda mudança de banco entra como **arquivo de migration versionado no Git**, em
 | # | Pergunta |
 |---|---|
 | P6 | A Vercel ainda existe como reserva de produção? |
-| P7 | Como foi disparado o workflow da última vez, sabendo que ele não está na `main`? |
+| P7 | *(Perdeu a urgência: o workflow saiu do caminho de produção em 08/12/2026.)* Como foi disparado o workflow da última vez, sabendo que ele não está na `main`? |
 | P8 | Onde estão as migrations 040, 041 e 043–047 da pasta `banco/`? |
 | P12 | Há backup automático/PITR no plano do Supabase de produção? |
 | P14 | A migration de consentimento `20261203231458` está aplicada no banco de produção, mesmo sem estar no Git da produção? |

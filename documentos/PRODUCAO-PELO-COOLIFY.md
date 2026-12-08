@@ -1,6 +1,34 @@
 # Produção montada pelo Coolify (sem GitHub Actions)
 
-Escrito em 08/12/2026, na branch local `docs/producao-coolify`. **É só um plano.** Nada foi feito no Coolify, no Supabase nem no GitHub, e nada foi enviado ao GitHub.
+Escrito em 08/12/2026, na branch local `docs/producao-coolify`.
+
+## ✅ SITUAÇÃO ATUAL (08/12/2026): a migração foi CONCLUÍDA
+
+Este documento nasceu como plano. **O plano foi executado com sucesso pelo dono em 08/12/2026.** O que vale hoje:
+
+- **`app.kazapetcare.com.br` é atendido pelo recurso novo** "kaza-pet-manager:producao-ouagmacfti8890y0kicxbfut" (ambiente `production`), montado pelo Coolify a partir da branch **`producao`**, com **`/Dockerfile.production`**, porta 80, **Auto Deploy desligado** (só deploy manual).
+- **Quem aprova a publicação é o clique do dono em "Deploy"** no Coolify. O GitHub Actions **não faz mais parte do caminho de produção** (conta com trava de cobrança).
+- **O serviço antigo** "Kaza Pet Comercial - 78a80a8" está **parado**, guardado como plano de volta, com o domínio temporário `http://antigo.189.24.21.185.sslip.io`. Imagem de volta: `ghcr.io/kazapet6/kaza-pet-manager/comercial:f389003d6ba94e0bebb0b96d593aad4c4a00af2f`.
+- **Conferido em produção pelo dono:** login, painel, Agenda com dados reais, menu "Mensageria" e `/healthz` = `ok`.
+
+### Como voltar atrás agora (versão resumida)
+
+1. No serviço antigo, **trocar o domínio** `http://antigo.189.24.21.185.sslip.io` de volta para `https://app.kazapetcare.com.br`.
+2. No **recurso novo**, **remover** o domínio `app.kazapetcare.com.br`.
+3. **Reiniciar os dois** e conferir `https://app.kazapetcare.com.br/healthz` (deve mostrar `ok`).
+
+A seção 4 abaixo é o texto original do plano. O **estado atual acima prevalece** sobre ele (o serviço antigo hoje está parado e com domínio temporário).
+
+### Como publicar uma versão nova daqui para frente
+
+1. Código testado na HML (branch `homologacao`). Anotar o SHA testado.
+2. Com o **"sim" do dono**, levar **o mesmo SHA** para a branch `producao`.
+3. **O dono clica em "Deploy"** no recurso de produção do Coolify e confere no log que o commit é o esperado.
+4. Banco: só com o **"sim" do dono**, sempre HML primeiro e backup antes.
+
+O Claude Code **nunca** clica em Deploy, nunca liga o Auto Deploy, nunca mexe no Coolify e nunca envia nada à `producao` sem o "sim" do dono.
+
+**Daqui para baixo, o texto é o plano original** (mantido como registro e como guia da volta atrás). Onde ele diz "será feito" ou "é só um plano", leia como já feito.
 
 **Atualizado em 08/12/2026** com as respostas do dono (tabela abaixo).
 
