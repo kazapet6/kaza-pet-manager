@@ -48,3 +48,10 @@ Tela Contratos → abrir contrato → "Detalhes do contrato" → seção **Açõ
 5. Excluir um contrato novo sem histórico (digitando o nome do pet); tentar excluir um com histórico e ver a mensagem.
 6. Entrar como usuário não administrador: a seção não aparece.
 7. Produção só depois de novo "sim".
+
+## Registro de aplicação
+- 09/12/2026: aplicada em produção em 2 partes (parte 1 pelo Claude: tabela de auditoria e função de prévia; parte 2 pelo Code: função principal `contrato_acao_admin`, migration `contratos_acoes_admin_parte2`).
+- Conferido: md5 da função principal `b93dbfa7905db196e5ba866d6a9d5ce0` (17200 caracteres); só `service_role` executa; 5 de 5 travas de imutabilidade ativas; auditoria vazia.
+- Função `contrato-acoes-admin` publicada em produção (JWT obrigatório). Teste: OPTIONS 204; POST sem token 401.
+- Nenhuma ação (pausar, retomar, cancelar, excluir) foi executada em nenhum contrato.
+- Cópia do SQL: `supabase/recovered/production/contratos_acoes_admin_20261209.sql`.
