@@ -14,7 +14,7 @@ type Nivel = 'contrato' | 'ciclo' | 'servico' | 'credito'
 type Acao = ({ tipo: 'reverter' } | { tipo: 'credito'; operacao: 'decidir_falta' | 'corrigir_decisao' | 'decidir_encerramento'; decisao: 'perder' | 'preservar' }) & { chaveIdempotencia: string }
 type NovaAcao = { tipo: 'reverter' } | { tipo: 'credito'; operacao: 'decidir_falta' | 'corrigir_decisao' | 'decidir_encerramento'; decisao: 'perder' | 'preservar' }
 
-export default function DetalheContrato({ contrato, onClose, onAtualizar }: { contrato: ContratoResumo; onClose: () => void; onAtualizar?: () => Promise<void> }) {
+export default function DetalheContrato({ contrato, onClose, onAtualizar, focarAcoes = false }: { contrato: ContratoResumo; onClose: () => void; onAtualizar?: () => Promise<void>; focarAcoes?: boolean }) {
   const [nivel, setNivel] = useState<Nivel>('contrato'), [resumo, setResumo] = useState<ResumoContratoCreditos | null>(null), [ciclo, setCiclo] = useState<DetalheCicloCreditos | null>(null), [servico, setServico] = useState<ResumoServicoCredito | null>(null), [credito, setCredito] = useState<DetalheUnidadeCredito | null>(null), [estado, setEstado] = useState<'carregando' | 'pronto' | 'erro'>('carregando'), [erro, setErro] = useState('')
   const carregarResumo = useCallback(async () => { setEstado('carregando'); setErro(''); try { setResumo(await carregarResumoCreditosContrato(contrato.id)); setEstado('pronto') } catch (e) { setErro(mensagem(e)); setEstado('erro') } }, [contrato.id])
   useEffect(() => { void carregarResumo() }, [carregarResumo])
@@ -30,7 +30,7 @@ export default function DetalheContrato({ contrato, onClose, onAtualizar }: { co
     {estado === 'erro' && <Estado titulo="Não foi possível carregar" texto={erro}><Button onClick={() => void (nivel === 'contrato' ? carregarResumo() : ciclo ? abrirCiclo(ciclo.id) : carregarResumo())}>Tentar novamente</Button></Estado>}
     {estado === 'pronto' && nivel === 'contrato' && resumo && <NivelContrato contrato={contrato} resumo={resumo} abrirCiclo={abrirCiclo} />}
     {estado === 'pronto' && nivel === 'contrato' && resumo && resumo.ciclos.map(item => <RenovarContrato key={item.id} contratoId={contrato.id} cicloId={item.id} cicloNumero={item.numero} elegivel={item.elegivelRenovacao} aposRenovacao={async () => { await carregarResumo(); await onAtualizar?.() }} />)}
-    {estado === 'pronto' && nivel === 'contrato' && resumo && <AcoesAdministrativas contratoId={contrato.id} status={contrato.status} petNome={contrato.petNome} onAtualizar={async () => { await carregarResumo(); await onAtualizar?.() }} onFechar={onClose} />}
+    {estado === 'pronto' && nivel === 'contrato' && resumo && <AcoesAdministrativas contratoId={contrato.id} status={contrato.status} petNome={contrato.petNome} onAtualizar={async () => { await carregarResumo(); await onAtualizar?.() }} onFechar={onClose} focar={focarAcoes} />}
     {estado === 'pronto' && nivel === 'ciclo' && ciclo && <NivelCiclo ciclo={ciclo} abrirServico={abrirServico} />}
     {estado === 'pronto' && nivel === 'servico' && servico && <NivelServico servico={servico} abrirCredito={abrirCredito} />}
     {estado === 'pronto' && nivel === 'credito' && credito && <NivelCredito credito={credito} aposAcao={recarregarCredito} onClose={onClose} />}

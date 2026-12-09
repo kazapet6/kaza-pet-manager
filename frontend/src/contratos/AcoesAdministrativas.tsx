@@ -7,8 +7,8 @@ const TITULOS: Record<AcaoContrato, string> = { pausar: 'Pausar contrato', retom
 const SUCESSO: Record<AcaoContrato, string> = { pausar: 'Contrato pausado.', retomar: 'Contrato retomado.', cancelar: 'Contrato cancelado.', excluir: 'Contrato excluído.' }
 
 // Seção "Ações administrativas" do detalhe do contrato. Só aparece para administrador.
-export default function AcoesAdministrativas({ contratoId, status, petNome, onAtualizar, onFechar }: {
-  contratoId: string; status: string; petNome: string; onAtualizar?: () => Promise<void>; onFechar: () => void
+export default function AcoesAdministrativas({ contratoId, status, petNome, onAtualizar, onFechar, focar = false }: {
+  contratoId: string; status: string; petNome: string; onAtualizar?: () => Promise<void>; onFechar: () => void; focar?: boolean
 }) {
   const [admin, setAdmin] = useState(false), [previa, setPrevia] = useState<PreviaAcaoContrato | null>(null)
   const [acao, setAcao] = useState<AcaoContrato | null>(null), [chave, setChave] = useState('')
@@ -18,6 +18,7 @@ export default function AcoesAdministrativas({ contratoId, status, petNome, onAt
   const carregar = useCallback(async () => { try { setPrevia(await previaAcoesContrato(contratoId)) } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível carregar.') } }, [contratoId])
   useEffect(() => { void usuarioEhAdministrador().then(setAdmin).catch(() => setAdmin(false)) }, [])
   useEffect(() => { if (admin) void carregar() }, [admin, carregar])
+  useEffect(() => { if (admin && focar) document.getElementById('acoes-administrativas')?.scrollIntoView({ block: 'center' }) }, [admin, focar, previa])
   if (!admin) return null
 
   const disponiveis = acoesDisponiveis(status)
@@ -37,7 +38,7 @@ export default function AcoesAdministrativas({ contratoId, status, petNome, onAt
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível concluir a ação.') } finally { setSalvando(false) }
   }
 
-  return <section className="contrato-acoes-admin" aria-label="Ações administrativas">
+  return <section id="acoes-administrativas" className="contrato-acoes-admin" aria-label="Ações administrativas">
     <div className="contrato-titulo-secao"><h3>Ações administrativas</h3><span /></div>
     {ok && <p role="status">{ok}</p>}
     {!acao && <div className="contrato-acoes-contextuais">

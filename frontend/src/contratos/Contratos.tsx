@@ -18,7 +18,7 @@ import {
   type Pacote,
   type SimulacaoPacote,
 } from "../pacotes/contrato";
-import { listarContratos, materializarCicloContrato, venderContrato } from "./clienteSupabase";
+import { listarContratos, materializarCicloContrato, usuarioEhAdministrador, venderContrato } from "./clienteSupabase";
 import type { ContratoResumoVisual } from "./clienteSupabase";
 import { BarraConsumoContrato, ResumoContagemContrato } from "./ConsumoContrato";
 import DetalheContrato from "./DetalheContrato";
@@ -56,6 +56,8 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
     [sucesso,setSucesso]=useState(""),
     [venda, setVenda] = useState(false),
     [detalhe, setDetalhe] = useState<ContratoResumo | null>(null),
+    [focarAcoes, setFocarAcoes] = useState(false),
+    [admin, setAdmin] = useState(false),
     [busca, setBusca] = useState(""),
     [status, setStatus] = useState("todos"),
     [transporte, setTransporte] = useState("todos");
@@ -76,6 +78,7 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
       setEstado("erro");
     }
   }
+  useEffect(() => { void usuarioEhAdministrador().then(setAdmin).catch(() => setAdmin(false)); }, []);
   useEffect(() => {
     void carregar();
   }, []);
@@ -190,7 +193,7 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
       {estado === "pronto" && (
         <section className="contrato-lista">
           {filtrados.map((c) => (
-            <CardContrato contrato={c} onOpen={() => setDetalhe(c)} key={c.id} />
+            <CardContrato contrato={c} admin={admin} onOpen={() => { setFocarAcoes(false); setDetalhe(c); }} onAcoes={() => { setFocarAcoes(true); setDetalhe(c); }} key={c.id} />
           ))}
         </section>
       )}
@@ -213,13 +216,13 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
         />
       )}
       {detalhe && (
-        <DetalheContrato contrato={detalhe} onClose={() => setDetalhe(null)} onAtualizar={async () => { const atualizados = await carregar(); if (!atualizados) throw new Error("N?o foi poss?vel atualizar o contrato."); const atual = atualizados.find(x => x.id === detalhe.id); if (atual) setDetalhe(atual); await agendaIntegrada.recarregarAgenda?.(); }} />
+        <DetalheContrato contrato={detalhe} focarAcoes={focarAcoes} onClose={() => { setDetalhe(null); setFocarAcoes(false); }} onAtualizar={async () => { const atualizados = await carregar(); if (!atualizados) throw new Error("N?o foi poss?vel atualizar o contrato."); const atual = atualizados.find(x => x.id === detalhe.id); if (atual) setDetalhe(atual); await agendaIntegrada.recarregarAgenda?.(); }} />
       )}
     </div>
   );
 }
 
-function CardContrato({ contrato, onOpen }: { contrato: ContratoResumoVisual; onOpen: () => void }) {
+function CardContrato({ contrato, onOpen, onAcoes, admin }: { contrato: ContratoResumoVisual; onOpen: () => void; onAcoes: () => void; admin: boolean }) {
   const ciclo = contrato.cicloResumo;
   const requerRevisao = (ciclo?.estado ?? contrato.cicloEstado) === "requer_revisao";
   const rotulosPagamento: Record<string, string> = {
@@ -293,6 +296,7 @@ function CardContrato({ contrato, onOpen }: { contrato: ContratoResumoVisual; on
         <span aria-hidden="true">↻</span>
         {contrato.renovacaoAutomatica ? "Renovação automática" : "Renovação manual"}
       </div>
+      {admin && <Button variant="secondary" onClick={onAcoes}>Ações</Button>}
     </article>
   );
 }
