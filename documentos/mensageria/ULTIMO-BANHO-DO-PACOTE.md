@@ -43,3 +43,10 @@ Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 
 7. Concluir a última sessão (de outro serviço): deve sair **uma** mensagem, "3 de 3"/"2 de 2", restantes 0, dentro de 08–19h.
 8. Reabrir e concluir de novo: **não** reenvia.
 9. Desativar a regra ao final.
+
+## Registro de aplicação
+- **09/12/2026: migration aplicada só no HML** (`jgtctzqieyorhvqxjbpk`), nome no HML: `ultimo_banho_do_pacote_sem_servico_fixo`. Conteúdo igual a `supabase/candidatas/ultimo_banho_do_pacote_20261209.sql`.
+- Conferido depois: função nova existe, funções antigas sem serviço fixo, **nenhuma regra de último banho criada ou ativa**.
+- **Produção: NÃO aplicada.** Só com o "sim" do dono, depois do teste no HML.
+- Desfazer no HML: aplicar `ultimo_banho_do_pacote_20261209_rollback.sql`.
+- Teste de ponta a ponta no HML (passos 2 a 9): pendente.
