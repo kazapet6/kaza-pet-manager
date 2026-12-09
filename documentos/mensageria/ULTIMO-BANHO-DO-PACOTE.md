@@ -50,3 +50,4 @@ Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 
 - **Produção: NÃO aplicada.** Só com o "sim" do dono, depois do teste no HML.
 - Desfazer no HML: aplicar `ultimo_banho_do_pacote_20261209_rollback.sql`.
 - Teste de ponta a ponta no HML (passos 2 a 9): pendente.
+- **09/12/2026: aplicada em produção em 3 partes (pelo Claude), nenhuma regra de Último banho criada.**
