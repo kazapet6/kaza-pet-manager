@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { extrairTags } from './motor'
 import { AutomacoesProducao, IntegracoesProducao } from './AdministracaoProducao'
 import { dataSimples, estadoSimples, nomeDaMensagem, opcoesDeFiltro, rotuloEstado, type EstadoSimples } from './historicoSimples'
+import { MensagensLigaDesliga } from './MensagensLigaDesliga'
 import './MensageriaCentral.css'
 
 type Unidade = { empresa_id: string; unidade_id: string; nome: string }
@@ -36,7 +37,7 @@ const modelosPacotesPropostos: Record<string, { nome: string; texto: string }> =
   }
 }
 
-const abas = ['Modelos e tags', 'Automações', 'Confirmações', 'Histórico', 'Integrações'] as const
+const abas = ['Mensagens', 'Modelos e tags', 'Automações', 'Confirmações', 'Histórico', 'Integrações'] as const
 type Aba = typeof abas[number]
 const estados: Record<string, string> = {
   pendente: 'Pendente', processando: 'Em processamento', enviada: 'Enviada', sent: 'Enviada',
@@ -162,6 +163,8 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
 
   if (!catalogo) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando catálogo da unidade…'}</p>
   if (aba === 'Confirmações' || aba === 'Histórico') return <Mensagens escopo={escopo} confirmacoes={aba === 'Confirmações'} />
+  if (aba === 'Mensagens') return <MensagensLigaDesliga escopo={escopo} eventos={catalogo.eventos}
+    tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}} />
   if (aba === 'Automações') return <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
     tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
     comercial={catalogo.envio_comercial_ativo} />
@@ -304,7 +307,7 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
 export default function MensageriaProducao() {
   const [unidades, setUnidades] = useState<Unidade[] | null>(null)
   const [indice, setIndice] = useState(0)
-  const [aba, setAba] = useState<Aba>('Modelos e tags')
+  const [aba, setAba] = useState<Aba>('Mensagens')
   const [erro, setErro] = useState(false)
   useEffect(() => {
     const abort = new AbortController()

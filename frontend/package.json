@@ -42,6 +42,7 @@
     "test:transporte-meta-hml": "node --experimental-strip-types ../supabase/functions/mensageria-outbox-hml/testesTransporteMetaHml.ts",
     "test:adaptador-rpc-outbox-hml": "node --experimental-strip-types ../supabase/functions/mensageria-outbox-hml/testesAdaptadorRpcOutboxHml.ts",
     "test:historico-simples": "node --experimental-strip-types src/mensageria/testesHistoricoSimples.ts",
+    "test:chaves-mensagens": "node --experimental-strip-types src/mensageria/testesChavesMensagens.ts",
     "test:retirada-adicional": "node --experimental-strip-types src/remarcacao/testesRetiradaAdicional.ts",
     "test:recebimento-data-efetiva": "node --experimental-strip-types src/conclusaoAtendimento/testesRecebimentoDataEfetiva.ts"
   },
