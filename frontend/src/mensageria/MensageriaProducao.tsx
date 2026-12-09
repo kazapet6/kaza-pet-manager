@@ -47,7 +47,7 @@ const dataHora = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
 })
 
-function HistoricoSimples({ registros, erro }: { registros: Registro[] | null; erro: boolean }) {
+export function HistoricoSimples({ registros, erro }: { registros: Registro[] | null; erro: boolean }) {
   const [filtro, setFiltro] = useState<EstadoSimples | ''>('')
   const itens = registros?.map(r => ({ r, estado: estadoSimples(r.status, r.status_meta) }))
     .filter(i => !filtro || i.estado === filtro)
