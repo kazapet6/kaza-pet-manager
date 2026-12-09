@@ -61,7 +61,7 @@ export function GradeCartoes({ cartoes, ocupado, aviso, erro, onAlternar, onEdit
 
 function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada, publicacaoHabilitada, aviso, onFechar, onSalvo }: {
   escopo: Escopo; evento: Evento; tags: Tag[]; rascunho?: Rascunho; textoInicial: string; publicada?: number
-  publicacaoHabilitada: boolean; aviso: string | null; onFechar: () => void; onSalvo: () => void
+  publicacaoHabilitada: boolean; aviso: string | null; onFechar: () => void; onSalvo: (publicado: boolean) => void
 }) {
   const [texto, setTexto] = useState(textoInicial)
   const [nome, setNome] = useState(rascunho?.nome ?? evento.label)
@@ -105,7 +105,18 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
         return
       }
       setVersao(data.versao)
-      onSalvo()
+      // Salvar já publica internamente (o envio à Meta continua com o administrador).
+      if (publicacaoHabilitada) {
+        const { data: pub, error: erroPub } = await executar('publicar_internamente', {
+          evento_codigo: evento.codigo, versao_esperada: data.versao,
+        })
+        if (erroPub || pub?.estado !== 'publicacao_interna') {
+          setErro('O texto foi salvo, mas não foi publicado. Revise as etiquetas ou peça ajuda ao administrador.')
+          onSalvo(false)
+          return
+        }
+      }
+      onSalvo(true)
     } finally { setSalvando(false) }
   }
   async function publicar() {
@@ -113,7 +124,7 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
     try {
       const { data, error } = await executar('publicar_internamente', { evento_codigo: evento.codigo, versao_esperada: versao })
       if (error || data?.estado !== 'publicacao_interna') setErro('Revise o texto e as etiquetas do texto salvo.')
-      else { setInfo('Texto publicado internamente. A aprovação na Meta é feita pelo administrador.'); onSalvo() }
+      else { setInfo('Texto publicado internamente. A aprovação na Meta é feita pelo administrador.'); onSalvo(false) }
     } finally { setSalvando(false) }
   }
   async function consultarVersoes() {
@@ -265,6 +276,11 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
       rascunho={rascunhos.find(r => r.evento_codigo === evento.codigo)} textoInicial={textoAtual(evento.codigo)}
       publicada={publicacoes[evento.codigo]} publicacaoHabilitada={publicacaoHabilitada} aviso={avisoPendente(evento.codigo)}
       onFechar={() => setEditando(null)}
-      onSalvo={() => { setAviso('Texto salvo.'); setEditando(null); onAtualizar() }} />}
+      onSalvo={publicado => {
+        onAtualizar()
+        if (!publicado) return
+        setAviso('Texto salvo e publicado. O administrador envia para aprovação da Meta; até lá o texto antigo continua sendo enviado.')
+        setEditando(null)
+      }} />}
   </>
 }
