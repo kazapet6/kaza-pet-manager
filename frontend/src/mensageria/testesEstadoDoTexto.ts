@@ -28,10 +28,18 @@ assert.match(estadoDoTexto({ ...base, submissoes: sub('PENDING') }).texto, /text
 console.log('OK: estado do texto conferido.')
 
 import { avisoDoCartao } from './estadoDoTexto.ts'
+import { AVISO_ANTIGO_EM_USO, AVISO_NUNCA_APROVADO } from './estadoDoTexto.ts'
+// Texto antigo só 'continua sendo enviado' quando há versão anterior aprovada em uso (mensagem ligada).
 for (const e of ['rascunho', 'publicado', 'aguardando'] as const) {
-  assert.equal(avisoDoCartao(e), 'Aguardando aprovação da Meta. O texto antigo continua sendo enviado.', e)
+  assert.equal(avisoDoCartao(e, true), AVISO_ANTIGO_EM_USO, e)
+  assert.equal(avisoDoCartao(e, false), AVISO_NUNCA_APROVADO, e)
 }
-assert.match(avisoDoCartao('recusado') ?? '', /Recusado/)
-assert.match(avisoDoCartao('pausado') ?? '', /pausado/)
-for (const e of ['em_uso', 'aprovado', 'desconhecido'] as const) assert.equal(avisoDoCartao(e), null, e)
+assert.match(AVISO_NUNCA_APROVADO, /ainda não aprovado no sistema.*desatualizado.*atualizar o estado na Meta/)
+assert.ok(!AVISO_NUNCA_APROVADO.includes('texto antigo'))
+assert.match(avisoDoCartao('recusado', true) ?? '', /Recusado/)
+assert.match(avisoDoCartao('pausado', false) ?? '', /pausado/)
+for (const e of ['em_uso', 'aprovado', 'desconhecido'] as const) {
+  assert.equal(avisoDoCartao(e, true), null, e)
+  assert.equal(avisoDoCartao(e, false), null, e)
+}
 console.log('OK: avisos do cartão conferidos.')

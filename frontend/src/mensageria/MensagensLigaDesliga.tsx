@@ -6,6 +6,7 @@ import { extrairTags } from './motor'
 import { MENSAGENS_COM_CHAVE, pedidoDeConfirmacao, situacaoDaChave, type RegraChave, type SituacaoChave } from './chavesMensagens'
 import { avisoDoCartao, estadoDoTexto, type SubmissaoMeta } from './estadoDoTexto'
 import { previaComExemplos } from './previaTexto'
+import { CONFIRMACAO_FIXA, previaConfirmacaoFixa } from './confirmacaoFixa'
 import './MensagensGrade.css'
 
 // Etapa 1 (padrão): somente leitura. A Etapa 2 libera chaves e Salvar texto ao construir com VITE_MENSAGERIA_ETAPA2=true.
@@ -21,6 +22,8 @@ type Config = { regras: Regra[]; modelos_publicados: { evento_codigo: string; te
 
 export type Cartao = {
   codigo: string; nome: string; situacao: SituacaoChave; previa: string; aviso: string | null
+  // Texto fixo (só leitura, sem Editar): etiqueta e botões do modelo aprovado na Meta.
+  fixo?: { etiqueta: string; botoes: readonly string[] }
 }
 
 export function CartaoMensagem({ cartao, ocupado, somenteLeitura, onAlternar, onEditar }: {
@@ -45,9 +48,13 @@ export function CartaoMensagem({ cartao, ocupado, somenteLeitura, onAlternar, on
       : <p className="msg-cartao-estado">{cartao.situacao.texto}</p>}
     <div className="msg-cartao-previa" aria-label="Prévia no WhatsApp">
       <p className="msg-bubble">{cartao.previa || 'Sem texto cadastrado ainda.'}</p>
+      {cartao.fixo && <div className="msg-botoes-modelo" aria-label="Botões da mensagem">
+        {cartao.fixo.botoes.map(b => <span key={b} className="msg-botao-modelo">{b}</span>)}
+      </div>}
     </div>
+    {cartao.fixo && <p className="msg-cartao-fixo">🔒 {cartao.fixo.etiqueta}</p>}
     {cartao.aviso && <p className="msg-cartao-aviso" role="status">⏳ {cartao.aviso}</p>}
-    <footer><button type="button" className="msg-quiet" onClick={onEditar}>Editar</button></footer>
+    {!cartao.fixo && <footer><button type="button" className="msg-quiet" onClick={onEditar}>Editar</button></footer>}
   </article>
 }
 
@@ -235,12 +242,15 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
     rascunhos.find(r => r.evento_codigo === codigo)?.texto ?? modelosSistema.find(m => m.evento_codigo === codigo)?.texto ?? ''
   const avisoPendente = (codigo: string) => {
     const r = rascunhos.find(x => x.evento_codigo === codigo)
+    const regra = config?.regras.find(x => x.evento_codigo === codigo)
+    // Há texto antigo em uso só se a mensagem está ligada com um modelo vinculado.
+    const emUso = Boolean(regra?.ativo && regra.meta_template_id)
     return avisoDoCartao(estadoDoTexto({
       evento: codigo, temRascunho: Boolean(r), versaoRascunho: r?.versao ?? 0, versaoPublicada: publicacoes[codigo], submissoes,
-    }).estado)
+    }).estado, emUso)
   }
 
-  const cartoes: Cartao[] = MENSAGENS_COM_CHAVE.flatMap(codigo => {
+  const cartoes: Cartao[] = MENSAGENS_COM_CHAVE.flatMap((codigo): Cartao[] => {
     const evento = eventos.find(e => e.codigo === codigo)
     if (!evento || !config) return []
     const rascunho = publicado(codigo)
@@ -250,6 +260,13 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
       try { prepararCorpoMeta(rascunho.texto, tagsDoEvento.map(t => t.codigo)); modeloValido = true } catch { /* texto inválido: não liga */ }
     }
     const regra = config.regras.find(r => r.evento_codigo === codigo)
+    if (codigo === 'CONFIRMACAO_AGENDAMENTO') {
+      return [{
+        codigo, nome: 'Solicitação de confirmação',
+        situacao: situacaoDaChave({ codigo, regra, versaoPublicada: rascunho?.versao, modeloValido, ativacaoHabilitada: ativacao }),
+        previa: previaConfirmacaoFixa(), aviso: null, fixo: { etiqueta: CONFIRMACAO_FIXA.etiqueta, botoes: CONFIRMACAO_FIXA.botoes },
+      }]
+    }
     return [{
       codigo, nome: evento.label,
       situacao: situacaoDaChave({ codigo, regra, versaoPublicada: rascunho?.versao, modeloValido, ativacaoHabilitada: ativacao }),

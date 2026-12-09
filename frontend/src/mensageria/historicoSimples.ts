@@ -1,10 +1,11 @@
 // Regras do histórico simples de mensagens (tela do dono). Sem rede, sem banco.
 
-export type EstadoSimples = 'enviada' | 'entregue' | 'lida' | 'falhou' | 'andamento'
+export type EstadoSimples =
+  'enviada' | 'entregue' | 'lida' | 'falhou' | 'agendada' | 'enviando' | 'sem_confirmacao' | 'cancelada'
 
 const nomesMensagem: Record<string, string> = {
-  NOVO_AGENDAMENTO: 'Confirmação de agendamento',
-  CONFIRMACAO_AGENDAMENTO: 'Confirmação de agendamento',
+  NOVO_AGENDAMENTO: 'Solicitação de confirmação',
+  CONFIRMACAO_AGENDAMENTO: 'Solicitação de confirmação',
   AGENDAMENTO_CONFIRMADO_WHATSAPP: 'Agradecimento pela confirmação',
   REMARCACAO_SOLICITADA_WHATSAPP: 'Pedido de remarcação recebido',
   COMPROVANTE_AGENDAMENTO: 'Comprovante de agendamento',
@@ -18,7 +19,16 @@ const nomesMensagem: Record<string, string> = {
 }
 
 const rotulos: Record<EstadoSimples, string> = {
-  enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', andamento: 'Em andamento',
+  enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou',
+  agendada: 'Agendada', enviando: 'Enviando', sem_confirmacao: 'Sem confirmação de envio', cancelada: 'Cancelada',
+}
+
+// O que cada estado quer dizer, em uma frase (aparece sob a linha quando ajuda).
+const explicacoes: Partial<Record<EstadoSimples, string>> = {
+  agendada: 'Ainda não foi enviada: aguarda o horário programado de envio.',
+  enviando: 'Está sendo enviada agora.',
+  sem_confirmacao: 'Não foi possível confirmar se saiu. Peça ajuda ao administrador.',
+  falhou: 'Não foi entregue. Peça ajuda ao administrador.',
 }
 
 export function nomeDaMensagem(codigo: string) {
@@ -31,12 +41,24 @@ export function estadoSimples(status: string, statusMeta: string | null): Estado
   if (valor === 'read') return 'lida'
   if (valor === 'delivered') return 'entregue'
   if (valor === 'sent' || valor === 'enviada') return 'enviada'
-  if (valor === 'failed' || valor === 'falhou' || valor === 'cancelada') return 'falhou'
-  return 'andamento'
+  if (valor === 'failed' || valor === 'falhou') return 'falhou'
+  if (valor === 'cancelada') return 'cancelada'
+  if (valor === 'processando') return 'enviando'
+  if (valor === 'resultado_incerto') return 'sem_confirmacao'
+  // 'pendente' e qualquer estado ainda desconhecido: a mensagem não saiu.
+  return 'agendada'
 }
 
-export function rotuloEstado(estado: EstadoSimples) {
+export function rotuloEstado(estado: EstadoSimples, motivo?: string | null) {
+  if (estado === 'cancelada') {
+    if (motivo === 'agendamento_alterado') return 'Cancelada (agendamento alterado)'
+    if (motivo === 'cancelado') return 'Cancelada (agendamento cancelado)'
+  }
   return rotulos[estado]
+}
+
+export function explicacaoDoEstado(estado: EstadoSimples) {
+  return explicacoes[estado] ?? null
 }
 
 export function opcoesDeFiltro() {

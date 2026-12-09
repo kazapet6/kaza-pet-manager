@@ -35,10 +35,16 @@ export function estadoDoTexto(e: {
   return { estado: 'desconhecido', texto: 'Não foi possível conferir a aprovação na Meta.' }
 }
 
-// Aviso curto para o cartão da mensagem: só aparece quando o texto novo ainda não vale.
-export function avisoDoCartao(estado: EstadoTexto): string | null {
+// Aviso curto para o cartão da mensagem. 'emUso' = existe uma versão anterior aprovada sendo enviada
+// (a mensagem está ligada). Só nesse caso é verdade dizer que "o texto antigo continua sendo enviado".
+// Sem versão em uso, o aviso é outro: o sistema pode só estar desatualizado (a Meta pode já ter aprovado).
+export const AVISO_ANTIGO_EM_USO = 'Aguardando aprovação da Meta. O texto antigo continua sendo enviado.'
+export const AVISO_NUNCA_APROVADO =
+  'Modelo ainda não aprovado no sistema (pode estar desatualizado; peça ao administrador para atualizar o estado na Meta).'
+
+export function avisoDoCartao(estado: EstadoTexto, emUso: boolean): string | null {
   if (estado === 'rascunho' || estado === 'publicado' || estado === 'aguardando') {
-    return 'Aguardando aprovação da Meta. O texto antigo continua sendo enviado.'
+    return emUso ? AVISO_ANTIGO_EM_USO : AVISO_NUNCA_APROVADO
   }
   if (estado === 'recusado') return 'Recusado pela Meta. Revise o texto e salve de novo.'
   if (estado === 'pausado') return 'Modelo pausado pela Meta. Peça ajuda ao administrador.'

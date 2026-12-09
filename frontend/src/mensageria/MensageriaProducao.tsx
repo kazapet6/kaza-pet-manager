@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { AutomacoesProducao, IntegracoesProducao } from './AdministracaoProducao'
-import { dataSimples, estadoSimples, nomeDaMensagem, opcoesDeFiltro, rotuloEstado, type EstadoSimples } from './historicoSimples'
+import { dataSimples, estadoSimples, explicacaoDoEstado, nomeDaMensagem, opcoesDeFiltro, rotuloEstado, type EstadoSimples } from './historicoSimples'
+import { montarNomes, textoDeQuem, type NomesDoAtendimento } from './nomesHistorico'
 import { MensagensLigaDesliga } from './MensagensLigaDesliga'
 import './MensageriaCentral.css'
 
@@ -18,7 +19,7 @@ type Catalogo = {
 type Tentativa = { numero: number; status: string; detalhe: string | null }
 type Registro = {
   id: string; atendimento_id: string | null; evento_codigo: string; status: string;
-  status_meta: string | null; criada_em: string; tentativas: Tentativa[]
+  status_meta: string | null; criada_em: string; tentativas: Tentativa[]; cancelamento_motivo?: string | null
 }
 
 // A tela do dono tem duas telas: Mensagens e Histórico. O Avançado é um atalho (engrenagem).
@@ -36,7 +37,9 @@ const dataHora = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
 })
 
-export function HistoricoSimples({ registros, erro }: { registros: Registro[] | null; erro: boolean }) {
+export function HistoricoSimples({ registros, erro, nomes }: {
+  registros: Registro[] | null; erro: boolean; nomes?: Map<string, NomesDoAtendimento>
+}) {
   const [filtro, setFiltro] = useState<EstadoSimples | ''>('')
   const itens = registros?.map(r => ({ r, estado: estadoSimples(r.status, r.status_meta) }))
     .filter(i => !filtro || i.estado === filtro)
@@ -52,8 +55,10 @@ export function HistoricoSimples({ registros, erro }: { registros: Registro[] | 
         </label>
         {!itens.length && <p>Nenhuma mensagem encontrada.</p>}
         <ul>{itens.map(({ r, estado }) => <li key={r.id}>
-          <strong>{nomeDaMensagem(r.evento_codigo)}</strong> · {rotuloEstado(estado)} · {dataSimples(r.criada_em)}
-          {estado === 'falhou' && <p className="msg-hint">Não foi entregue. Peça ajuda ao administrador.</p>}
+          <strong>{nomeDaMensagem(r.evento_codigo)}</strong>
+          {textoDeQuem(nomes?.get(r.atendimento_id ?? '')) && <> · {textoDeQuem(nomes?.get(r.atendimento_id ?? ''))}</>}
+          {' '}· {rotuloEstado(estado, r.cancelamento_motivo)} · {dataSimples(r.criada_em)}
+          {explicacaoDoEstado(estado) && <p className="msg-hint">{explicacaoDoEstado(estado)}</p>}
           <details><summary>Detalhes técnicos</summary>
             {r.atendimento_id && <p>Atendimento {r.atendimento_id}</p>}
             <ul>{r.tentativas.map(t => <li key={t.numero}>Tentativa {t.numero} · {estados[t.status] ?? t.status}{t.detalhe && ' · ' + t.detalhe}</li>)}</ul>
@@ -79,10 +84,31 @@ function Mensagens({ escopo, confirmacoes }: {
       })
     return () => abort.abort()
   }, [escopo.p_empresa, escopo.p_unidade])
+  // Nomes para o histórico: só o primeiro nome do tutor e o nome do pet (nunca telefone).
+  // Se a consulta não for permitida, o histórico aparece normalmente, só sem os nomes.
+  const [nomes, setNomes] = useState<Map<string, NomesDoAtendimento>>()
+  useEffect(() => {
+    if (!registros) return
+    const ids = [...new Set(registros.map(r => r.atendimento_id).filter((v): v is string => Boolean(v)))]
+    if (!ids.length) return
+    let cancelado = false
+    void (async () => {
+      try {
+        const at = await supabase.from('atendimentos').select('id, grupo_agendamento_id, pet_nome_snapshot').in('id', ids)
+        if (at.error || !at.data) return
+        const gruposIds = [...new Set(at.data.map(x => String(x.grupo_agendamento_id)))]
+        const gr = await supabase.from('grupos_agendamento').select('id, cliente_id').in('id', gruposIds)
+        if (gr.error || !gr.data) return
+        const cl = await supabase.from('clientes').select('id, nome').in('id', [...new Set(gr.data.map(x => String(x.cliente_id)))])
+        if (!cancelado) setNomes(montarNomes(at.data, gr.data, cl.error ? [] : cl.data ?? []))
+      } catch { /* sem nomes: o histórico continua útil */ }
+    })()
+    return () => { cancelado = true }
+  }, [registros])
   const visiveis = registros?.filter(item =>
     (!confirmacoes || ['NOVO_AGENDAMENTO', 'CONFIRMACAO_AGENDAMENTO', 'AGENDAMENTO_CONFIRMADO_WHATSAPP'].includes(item.evento_codigo)) &&
     (!filtro || (item.status_meta ?? item.status) === filtro))
-  if (!confirmacoes) return <HistoricoSimples registros={registros} erro={erro} />
+  if (!confirmacoes) return <HistoricoSimples registros={registros} erro={erro} nomes={nomes} />
   return <section className="msg-editor">
     <h2>Solicitações e respostas</h2>
     {erro ? <p role="alert">Não foi possível consultar os registros desta unidade.</p> :
