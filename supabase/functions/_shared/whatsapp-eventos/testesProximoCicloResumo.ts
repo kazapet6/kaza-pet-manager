@@ -8,7 +8,7 @@ import { conferirTemplate, corpoDeEnvio, prepararCorpoMeta, type TemplateMeta, t
 
 // Pacote quinzenal real do teste de produção: 2 banhos, 09/12 e 23/12, renovação automática.
 const quinzenal: EntradaProximoCiclo = {
-  contratoAtivo: true, renovacaoAutomatica: true, cicloPago: true, valorContratado: 200, cicloSeguinte: null,
+  contratoAtivo: true, renovacaoAutomatica: true, cicloPago: true, creditosPendentes: 0, valorContratado: 200, cicloSeguinte: null,
   datasDoCiclo: ['2026-12-09', '2026-12-23'], ultimaDataDoCiclo: '2026-12-23', hoje: '2026-12-09', cadenciaBanhoDias: 14,
 }
 
@@ -17,14 +17,14 @@ assert.equal(dataProximoBanhoDoResumo('2026-12-23', quinzenal, 2, 1), '2026-12-2
 
 // 2) Sem próximo agendado, com renovação: início previsto do próximo ciclo.
 assert.equal(dataProximoCiclo(quinzenal), '2027-01-06')
-assert.equal(dataProximoBanhoDoResumo(null, quinzenal, 2, 1), '2027-01-06')
+assert.equal(dataProximoBanhoDoResumo(null, quinzenal, 2, 2), '2027-01-06')
 // ...igual ao ciclo 2 que o sistema realmente criou para esse contrato (06/01/2027).
 assert.equal(dataProximoCiclo({ ...quinzenal, cicloSeguinte: { estado: 'reservado', dataAncora: '2027-01-06' } }), '2027-01-06')
 
 // 3) Sem próximo agendado e sem renovação: não promete ciclo novo (texto de antes).
 const semRenovacao = { ...quinzenal, renovacaoAutomatica: false }
 assert.equal(dataProximoCiclo(semRenovacao), null)
-assert.equal(dataProximoBanhoDoResumo(null, semRenovacao, 2, 1), 'A definir')
+assert.equal(dataProximoBanhoDoResumo(null, { ...semRenovacao, creditosPendentes: 1 }, 2, 1), 'A definir')
 assert.equal(dataProximoBanhoDoResumo(null, semRenovacao, 2, 2), 'Não há outro banho neste ciclo')
 
 // 4) Contrato que não está ativo, ou ciclo não pago: não calcula.
@@ -50,6 +50,20 @@ assert.equal(dataProximoCiclo({ ...quinzenal, ultimaDataDoCiclo: '2027-01-08' })
 assert.equal(dataProximoCiclo({ ...quinzenal, datasDoCiclo: [] }), null)
 assert.equal(dataProximoCiclo({ ...quinzenal, ultimaDataDoCiclo: null }), null)
 
+// 6b) Regra A do dono: a data do próximo ciclo só aparece com o ciclo TODO usado.
+// Sobra crédito pendente sem agendamento: NÃO mostra a data do próximo ciclo (texto de antes).
+const sobra = { ...quinzenal, creditosPendentes: 1 }
+assert.equal(dataProximoCiclo(sobra), null)
+assert.equal(dataProximoBanhoDoResumo(null, sobra, 2, 1), 'A definir')
+// ...mesmo havendo ciclo seguinte já criado: enquanto sobra crédito, não mostra.
+assert.equal(dataProximoCiclo({ ...sobra, cicloSeguinte: { estado: 'reservado', dataAncora: '2027-01-06' } }), null)
+// Ciclo todo usado sem agendamento: mostra a previsão do próximo ciclo. (Crédito perdido não conta como pendente:
+// no modelo ele já fica fora de creditosPendentes.)
+assert.equal(dataProximoBanhoDoResumo(null, { ...quinzenal, creditosPendentes: 0 }, 2, 2), '2027-01-06')
+// Ciclo todo usado com próximo atendimento já agendado: mostra o agendado.
+assert.equal(dataProximoBanhoDoResumo('2027-01-06', { ...quinzenal, cicloSeguinte: { estado: 'reservado', dataAncora: '2027-01-06' } }, 2, 2), '2027-01-06')
+assert.equal(dataProximoBanhoDoResumo('2027-01-08', quinzenal, 2, 2), '2027-01-08') // o agendado sempre vence
+
 // 7) Texto final do modelo aprovado (kaza_editor_310212c1..., versão 1): data entra em dd/mm/aaaa, sem buraco.
 const texto = 'Olá, {{NOME_TUTOR}}! 💚\n\nO atendimento de {{NOME_PET}} foi concluído com sucesso!\n\n📋 *Resumo do seu pacote*\n\n• Pacote: {{NOME_PACOTE}}\n• Total contratado: {{TOTAL_BANHOS_PACOTE}}\n• Banhos utilizados: {{BANHOS_UTILIZADOS}}\n• Banhos disponíveis: {{BANHOS_RESTANTES}}\n\n📅 *Próximo atendimento:* {{DATA_PROXIMO_BANHO}}\n\nAgradecemos pela confiança!'
 const tags = ['NOME_TUTOR', 'NOME_PET', 'NOME_PACOTE', 'TOTAL_BANHOS_PACOTE', 'BANHOS_UTILIZADOS', 'BANHOS_RESTANTES', 'DATA_PROXIMO_BANHO']
@@ -65,7 +79,7 @@ const montar = (data: string) => {
   const p = envio.template.components![0].parameters.map(x => x.text)
   return prep.corpo.replace(/\{\{(\d+)\}\}/g, (_m, n) => p[Number(n) - 1])
 }
-const final = montar(dataProximoBanhoDoResumo(null, quinzenal, 2, 1))
+const final = montar(dataProximoBanhoDoResumo(null, quinzenal, 2, 2))
 assert.ok(final.includes('📅 *Próximo atendimento:* 06/01/2027\n'), final)
 assert.ok(!/\{\{|undefined|null/.test(final))
 assert.ok(montar('A definir').includes('*Próximo atendimento:* A definir\n')) // sem cálculo seguro: texto de antes
@@ -76,6 +90,7 @@ const limpo = sql.replace(/--.*$/gm, '')
 assert.match(limpo, /renovacao_automatica/)
 assert.match(limpo, /numero=ci\.numero\+1/)
 assert.match(limpo, /in \(7,14\)/)
+assert.match(limpo, /estado_comercial not in \('consumido','perdido'\)\) then return null/) // regra A: sobra crédito, sem data
 assert.match(limpo, /greatest\(ultima\+1,hoje\)/)
 assert.match(limpo, /to_char\(mensageria_interna\.whatsapp_data_proximo_ciclo\(new\.ciclo_id\),'YYYY-MM-DD'\)/)
 assert.match(limpo, /'A definir'/) // texto de antes continua como último recurso

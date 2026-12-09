@@ -8,6 +8,7 @@ export type EntradaProximoCiclo = {
   contratoAtivo: boolean
   renovacaoAutomatica: boolean
   cicloPago: boolean
+  creditosPendentes: number // créditos do ciclo que não estão consumidos nem perdidos
   valorContratado: number
   cicloSeguinte: CicloSeguinte | null
   outroCicloPosterior?: boolean // existe ciclo com número maior que o seguinte
@@ -24,6 +25,8 @@ const t = (d: string) => Date.parse(`${d}T00:00:00Z`)
 export function dataProximoCiclo(e: EntradaProximoCiclo): string | null {
   if (!e.contratoAtivo || !e.renovacaoAutomatica) return null
   if (e.valorContratado > 0 && !e.cicloPago) return null
+  // Regra A: só quando o ciclo atual foi todo usado (perdido não conta como pendente).
+  if (e.creditosPendentes > 0) return null
   if (e.cicloSeguinte) {
     return ['reservado', 'em_andamento', 'concluido'].includes(e.cicloSeguinte.estado) ? e.cicloSeguinte.dataAncora : null
   }

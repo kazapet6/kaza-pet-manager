@@ -39,6 +39,11 @@ begin
   -- Sem renovação automática, contrato que não está ativo ou ciclo não pago: não promete ciclo novo.
   if not found or k.status<>'ativo' or not coalesce(k.renovacao_automatica,false) then return null; end if;
   if coalesce(k.valor_contratado,0)>0 and ci.situacao_financeira is distinct from 'pago' then return null; end if;
+  -- Regra A do dono: só mostra o próximo ciclo quando o ciclo atual foi TODO usado
+  -- (nenhum crédito pendente; perdido não conta como pendente). Sobrou crédito: texto de antes.
+  if exists(select 1 from public.contrato_creditos_contexto_044 c
+            where c.ciclo_id=p_ciclo and c.estado_comercial not in ('consumido','perdido')) then return null; end if;
+  if not exists(select 1 from public.contrato_creditos_contexto_044 c where c.ciclo_id=p_ciclo) then return null; end if;
 
   -- Se o próximo ciclo já existe, vale a data dele (só quando está de pé).
   select * into seguinte from public.contrato_ciclos where contrato_id=k.id and numero=ci.numero+1;
