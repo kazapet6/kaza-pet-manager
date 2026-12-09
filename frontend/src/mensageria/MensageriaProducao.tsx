@@ -39,8 +39,11 @@ const modelosPacotesPropostos: Record<string, { nome: string; texto: string }> =
   }
 }
 
-const abas = ['Mensagens', 'Modelos e tags', 'Automações', 'Confirmações', 'Histórico', 'Integrações'] as const
+const abas = ['Mensagens', 'Modelos e tags', 'Histórico', 'Avançado'] as const
 type Aba = typeof abas[number]
+// Seções antigas, mantidas dentro de Avançado (nada foi removido).
+const secoesAvancadas = ['Automações', 'Confirmações', 'Integrações'] as const
+type SecaoAvancada = typeof secoesAvancadas[number]
 const estados: Record<string, string> = {
   pendente: 'Pendente', processando: 'Em processamento', enviada: 'Enviada', sent: 'Enviada',
   delivered: 'Entregue', read: 'Lida', failed: 'Falha', falhou: 'Falha',
@@ -129,6 +132,7 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   const [aviso, setAviso] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [reler, setReler] = useState(0)
+  const [avancado, setAvancado] = useState<SecaoAvancada>('Automações')
   const [versoes, setVersoes] = useState<Rascunho[]>([])
   const [submissoes, setSubmissoes] = useState<SubmissaoMeta[] | null>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
@@ -175,18 +179,26 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   }, [unidade.empresa_id, unidade.unidade_id, reler])
 
   if (!catalogo) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando catálogo da unidade…'}</p>
-  if (aba === 'Confirmações' || aba === 'Histórico') return <Mensagens escopo={escopo} confirmacoes={aba === 'Confirmações'} />
+  if (aba === 'Histórico') return <Mensagens escopo={escopo} confirmacoes={false} />
   if (aba === 'Mensagens') return <MensagensLigaDesliga escopo={escopo} eventos={catalogo.eventos}
     tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}} />
-  if (aba === 'Automações') return <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
-    tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
-    comercial={catalogo.envio_comercial_ativo} />
-  if (aba === 'Integrações') return <IntegracoesProducao escopo={escopo} editarModelo={codigoModelo => {
-    const escolhido = catalogo.eventos.find(e => e.codigo === codigoModelo)
-    if (!escolhido) return
-    abrir(escolhido, catalogo)
-    setAba('Modelos e tags')
-  }} />
+  if (aba === 'Avançado') return <>
+    <p className="msg-hint">Área do administrador: configuração técnica, integração com a Meta e consentimento de clientes. Não é necessária para o dia a dia.</p>
+    <nav className="msg-tabs" aria-label="Seções avançadas">
+      {secoesAvancadas.map(item => <button type="button" key={item} aria-pressed={avancado === item}
+        className={avancado === item ? 'ativo' : ''} onClick={() => setAvancado(item)}>{item}</button>)}
+    </nav>
+    {avancado === 'Automações' && <AutomacoesProducao escopo={escopo} eventos={catalogo.eventos}
+      tags={catalogo.tags} rascunhos={catalogo.rascunhos} publicacoes={catalogo.publicacoes_internas ?? {}}
+      comercial={catalogo.envio_comercial_ativo} />}
+    {avancado === 'Confirmações' && <Mensagens escopo={escopo} confirmacoes />}
+    {avancado === 'Integrações' && <IntegracoesProducao escopo={escopo} editarModelo={codigoModelo => {
+      const escolhido = catalogo.eventos.find(e => e.codigo === codigoModelo)
+      if (!escolhido) return
+      abrir(escolhido, catalogo)
+      setAba('Modelos e tags')
+    }} />}
+  </>
 
   const evento = catalogo.eventos.find(e => e.codigo === codigo)
   const tags = catalogo.tags.filter(tag => evento && tag.contextos.includes(evento.contexto))
