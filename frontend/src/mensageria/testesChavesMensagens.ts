@@ -24,11 +24,16 @@ for (const falta of [{ ativacaoHabilitada: null }, { ativacaoHabilitada: false }
   assert.deepEqual([s.estado, s.podeLigar], ['administrador', false], JSON.stringify(falta))
 }
 
-// Confirmação: o dono não liga; se estiver ligada, pode desligar.
-s = situacaoDaChave({ ...base, codigo: 'CONFIRMACAO_AGENDAMENTO', regra: vinculada })
-assert.deepEqual([s.estado, s.podeLigar, s.podeDesligar], ['administrador', false, false])
-s = situacaoDaChave({ ...base, codigo: 'CONFIRMACAO_AGENDAMENTO', regra: { ...vinculada, ativo: true } })
-assert.deepEqual([s.estado, s.podeLigar, s.podeDesligar], ['ligada', false, true])
+// Confirmação: nunca mostra chave nem liga/desliga pelo dono, ligada ou não.
+for (const regra of [undefined, vinculada, { ...vinculada, ativo: true }]) {
+  s = situacaoDaChave({ ...base, codigo: 'CONFIRMACAO_AGENDAMENTO', regra })
+  assert.deepEqual([s.estado, s.podeLigar, s.podeDesligar, s.semChave], ['administrador', false, false, true])
+}
+// Demais mensagens mostram a chave.
+assert.notEqual(situacaoDaChave({ ...base, regra: vinculada }).semChave, true)
+
+// Motivo do bloqueio: o modelo existe na Meta mas falta vincular.
+assert.match(situacaoDaChave({ ...base, regra: undefined }).texto, /vincular o modelo aprovado/)
 
 // Fora do escopo: lembrete, check-in, cobrança, remarcar pelo cliente.
 for (const fora of ['LEMBRETE_AGENDAMENTO', 'PET_PRONTO', 'CLIENTE_ENTROU_INADIMPLENCIA', 'REMARCACAO_SOLICITADA_WHATSAPP']) {
@@ -36,7 +41,7 @@ for (const fora of ['LEMBRETE_AGENDAMENTO', 'PET_PRONTO', 'CLIENTE_ENTROU_INADIM
 }
 assert.equal(MENSAGENS_COM_CHAVE.length, 9)
 
-assert.match(pedidoDeConfirmacao('Pacote ativado', true), /clientes reais/)
-assert.match(pedidoDeConfirmacao('Pacote ativado', false), /deixam de receber/)
+assert.match(pedidoDeConfirmacao('Pacote ativado', true), /passarão a receber esta mensagem. Confirmar?/)
+assert.match(pedidoDeConfirmacao('Pacote ativado', false), /deixarão de receber esta mensagem. Confirmar?/)
 
 console.log('OK: chaves ligar/desligar conferidas.')

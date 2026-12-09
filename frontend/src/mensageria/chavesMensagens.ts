@@ -10,7 +10,8 @@ export type EntradaChave = {
   ativacaoHabilitada: boolean | null
 }
 export type EstadoChave = 'ligada' | 'desligada' | 'sem_modelo' | 'administrador'
-export type SituacaoChave = { estado: EstadoChave; podeLigar: boolean; podeDesligar: boolean; texto: string }
+// semChave: o cartão não mostra chave (o estado real não é controlado por ela).
+export type SituacaoChave = { estado: EstadoChave; podeLigar: boolean; podeDesligar: boolean; texto: string; semChave?: boolean }
 
 export const MENSAGENS_COM_CHAVE = [
   'CONFIRMACAO_AGENDAMENTO', 'COMPROVANTE_AGENDAMENTO', 'COMPROVANTE_AGENDAMENTO_TAXIDOG',
@@ -19,15 +20,17 @@ export const MENSAGENS_COM_CHAVE = [
 ] as const
 
 export function situacaoDaChave(e: EntradaChave): SituacaoChave {
+  // Em produção a confirmação é controlada pela configuração da unidade, não por esta regra:
+  // mostrar Ligada/Desligada aqui poderia mentir. O administrador cuida dela.
+  if (e.codigo === 'CONFIRMACAO_AGENDAMENTO') {
+    return { estado: 'administrador', podeLigar: false, podeDesligar: false, semChave: true,
+      texto: 'Gerenciada pelo administrador. Esta chave não controla o envio da confirmação.' }
+  }
   if (e.regra?.ativo) {
     return { estado: 'ligada', podeLigar: false, podeDesligar: true, texto: 'Ligada. Os clientes recebem esta mensagem.' }
   }
-  // A confirmação tem convite com botões: quem liga é o administrador.
-  if (e.codigo === 'CONFIRMACAO_AGENDAMENTO') {
-    return { estado: 'administrador', podeLigar: false, podeDesligar: false, texto: 'Desligada. Quem liga a confirmação é o administrador.' }
-  }
   if (!e.regra?.meta_template_id || !e.regra.meta_nome) {
-    return { estado: 'sem_modelo', podeLigar: false, podeDesligar: false, texto: 'Desligada. Falta o modelo aprovado pela Meta. Peça ao administrador.' }
+    return { estado: 'sem_modelo', podeLigar: false, podeDesligar: false, texto: 'Desligada. Falta vincular o modelo aprovado pela Meta. Peça ao administrador.' }
   }
   if (e.ativacaoHabilitada === true && e.versaoPublicada && e.modeloValido) {
     return { estado: 'desligada', podeLigar: true, podeDesligar: false, texto: 'Desligada. Pronta para ligar.' }
@@ -37,6 +40,6 @@ export function situacaoDaChave(e: EntradaChave): SituacaoChave {
 
 export function pedidoDeConfirmacao(nome: string, ligar: boolean) {
   return ligar
-    ? 'Ligar "' + nome + '"? A partir de agora esta mensagem será enviada a clientes reais.'
-    : 'Desligar "' + nome + '"? Os clientes deixam de receber esta mensagem.'
+    ? '"' + nome + '": os clientes passarão a receber esta mensagem. Confirmar?'
+    : '"' + nome + '": os clientes deixarão de receber esta mensagem. Confirmar?'
 }

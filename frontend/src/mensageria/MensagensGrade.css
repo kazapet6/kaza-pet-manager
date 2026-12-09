@@ -22,3 +22,6 @@
 .msg-janela .msg-phone{align-self:start}
 .msg-janela .msg-controls{display:flex;gap:10px;margin-top:14px}
 .msg-engrenagem{margin-left:auto;font-size:16px;line-height:1}
+.msg-selo{flex:none;padding:5px 12px;border-radius:20px;background:#eef3ec;border:1px solid #d5e0d4;color:#5c7063;font-weight:700;font-size:12px}
+.msg-aviso-leitura{margin:0;padding:8px 12px;border-radius:9px;background:#fff6e9;border:1px solid #f5d8b3;color:#8e5919;font-size:12px}
+.msg-janela .msg-primary:disabled{opacity:.45;cursor:not-allowed}

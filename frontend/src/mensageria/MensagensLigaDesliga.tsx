@@ -8,6 +8,9 @@ import { avisoDoCartao, estadoDoTexto, type SubmissaoMeta } from './estadoDoText
 import { previaComExemplos } from './previaTexto'
 import './MensagensGrade.css'
 
+// Etapa 1 (padrão): somente leitura. A Etapa 2 libera chaves e Salvar texto ao construir com VITE_MENSAGERIA_ETAPA2=true.
+export const SOMENTE_LEITURA_PADRAO = import.meta.env.VITE_MENSAGERIA_ETAPA2 !== 'true'
+
 type Escopo = { p_empresa: string; p_unidade: string }
 type Evento = { codigo: string; label: string; contexto: string }
 type Tag = { codigo: string; label: string; contextos: string[]; exemplo: string | null }
@@ -20,18 +23,22 @@ export type Cartao = {
   codigo: string; nome: string; situacao: SituacaoChave; previa: string; aviso: string | null
 }
 
-export function CartaoMensagem({ cartao, ocupado, onAlternar, onEditar }: {
-  cartao: Cartao; ocupado: boolean; onAlternar: () => void; onEditar: () => void
+export function CartaoMensagem({ cartao, ocupado, somenteLeitura, onAlternar, onEditar }: {
+  cartao: Cartao; ocupado: boolean; somenteLeitura: boolean; onAlternar: () => void; onEditar: () => void
 }) {
   const ligada = cartao.situacao.estado === 'ligada'
   const bloqueada = !cartao.situacao.podeLigar && !cartao.situacao.podeDesligar
+  const semChave = Boolean(cartao.situacao.semChave)
   return <article className={'msg-cartao' + (bloqueada ? ' bloqueado' : '')} aria-label={cartao.nome}>
     <header className="msg-cartao-topo">
       <strong>{cartao.nome}</strong>
-      <button type="button" role="switch" aria-checked={ligada} aria-label={'Chave: ' + cartao.nome}
-        className={'msg-chave' + (ligada ? ' ligada' : '')} disabled={ocupado || bloqueada} onClick={onAlternar}>
-        {ligada ? 'Ligada' : 'Desligada'}
-      </button>
+      {semChave
+        ? <span className="msg-selo">Administrador</span>
+        : <button type="button" role="switch" aria-checked={ligada} aria-label={'Chave: ' + cartao.nome}
+          title={somenteLeitura ? 'Somente leitura nesta etapa' : undefined}
+          className={'msg-chave' + (ligada ? ' ligada' : '')} disabled={ocupado || bloqueada || somenteLeitura} onClick={onAlternar}>
+          {ligada ? 'Ligada' : 'Desligada'}
+        </button>}
     </header>
     {bloqueada
       ? <p className="msg-cartao-motivo">🔒 {cartao.situacao.texto}</p>
@@ -44,24 +51,25 @@ export function CartaoMensagem({ cartao, ocupado, onAlternar, onEditar }: {
   </article>
 }
 
-export function GradeCartoes({ cartoes, ocupado, aviso, erro, onAlternar, onEditar }: {
-  cartoes: Cartao[]; ocupado: boolean; aviso: string; erro: string
+export function GradeCartoes({ cartoes, ocupado, somenteLeitura, aviso, erro, onAlternar, onEditar }: {
+  cartoes: Cartao[]; ocupado: boolean; somenteLeitura: boolean; aviso: string; erro: string
   onAlternar: (cartao: Cartao) => void; onEditar: (cartao: Cartao) => void
 }) {
   return <section className="msg-grade-tela">
     <p className="msg-aviso-fixo">ℹ️ Use texto informativo, sem promoção: a Meta pode pausar mensagens com propaganda.</p>
+    {somenteLeitura && <p className="msg-aviso-leitura" role="status">🔒 Modo leitura: as chaves e o Salvar texto estão travados por enquanto. Nada é alterado e nenhum cliente é afetado.</p>}
     {erro && <p role="alert">{erro}</p>}
     {aviso && <p role="status">{aviso}</p>}
     <div className="msg-grade">
-      {cartoes.map(c => <CartaoMensagem key={c.codigo} cartao={c} ocupado={ocupado}
+      {cartoes.map(c => <CartaoMensagem key={c.codigo} cartao={c} ocupado={ocupado} somenteLeitura={somenteLeitura}
         onAlternar={() => onAlternar(c)} onEditar={() => onEditar(c)} />)}
     </div>
   </section>
 }
 
-function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada, publicacaoHabilitada, aviso, onFechar, onSalvo }: {
+function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada, publicacaoHabilitada, somenteLeitura, aviso, onFechar, onSalvo }: {
   escopo: Escopo; evento: Evento; tags: Tag[]; rascunho?: Rascunho; textoInicial: string; publicada?: number
-  publicacaoHabilitada: boolean; aviso: string | null; onFechar: () => void; onSalvo: (publicado: boolean) => void
+  publicacaoHabilitada: boolean; somenteLeitura: boolean; aviso: string | null; onFechar: () => void; onSalvo: (publicado: boolean) => void
 }) {
   const [texto, setTexto] = useState(textoInicial)
   const [nome, setNome] = useState(rascunho?.nome ?? evento.label)
@@ -94,7 +102,7 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
     })
   }
   async function salvar() {
-    if (!nome.trim() || !texto.trim() || invalidas.length || salvando) return
+    if (somenteLeitura || !nome.trim() || !texto.trim() || invalidas.length || salvando) return
     setSalvando(true); setErro(''); setInfo('')
     try {
       const { data, error } = await executar('salvar_rascunho', {
@@ -120,6 +128,7 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
     } finally { setSalvando(false) }
   }
   async function publicar() {
+    if (somenteLeitura) return
     setSalvando(true); setErro(''); setInfo('')
     try {
       const { data, error } = await executar('publicar_internamente', { evento_codigo: evento.codigo, versao_esperada: versao })
@@ -137,6 +146,7 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
   }
 
   return <Modal aberto titulo={'Editar: ' + evento.label} onClose={fechar} maxWidth="1000px">
+    {somenteLeitura && <p className="msg-aviso-leitura" role="status">🔒 Modo leitura: você pode ver e testar a prévia, mas Salvar texto está travado por enquanto.</p>}
     {aviso && <p className="msg-cartao-aviso" role="status">⏳ {aviso}</p>}
     {erro && <p role="alert">{erro}</p>}
     {info && <p role="status">{info}</p>}
@@ -153,14 +163,14 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
         </div>
         {invalidas.length > 0 && <p className="msg-issues">Etiquetas que não servem para esta mensagem: {invalidas.join(', ')}.</p>}
         <div className="msg-controls">
-          <button type="button" className="msg-primary" disabled={salvando || !texto.trim() || invalidas.length > 0}
+          <button type="button" className="msg-primary" disabled={somenteLeitura || salvando || !texto.trim() || invalidas.length > 0}
             onClick={() => void salvar()}>Salvar texto</button>
           <button type="button" className="msg-quiet" disabled={salvando} onClick={fechar}>Cancelar</button>
         </div>
         <details><summary>Avançado (administrador)</summary>
           <label className="msg-label">Nome interno <input className="msg-input" value={nome} maxLength={120} disabled={salvando} onChange={e => setNome(e.target.value)} /></label>
           {publicacaoHabilitada && rascunho && publicada !== versao &&
-            <button type="button" className="msg-quiet" disabled={salvando || alterado || invalidas.length > 0} onClick={() => void publicar()}>Publicar internamente</button>}
+            <button type="button" className="msg-quiet" disabled={somenteLeitura || salvando || alterado || invalidas.length > 0} onClick={() => void publicar()}>Publicar internamente</button>}
           {Boolean(versao) && <button type="button" className="msg-quiet" disabled={salvando} onClick={() => void consultarVersoes()}>Consultar versões</button>}
           {versoes.length > 0 && <ul>{versoes.map(v => <li key={v.versao}>
             <button type="button" className="msg-quiet" disabled={salvando} onClick={() => { setNome(v.nome); setTexto(v.texto) }}>Usar versão {v.versao}</button>
@@ -175,10 +185,10 @@ function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada,
   </Modal>
 }
 
-export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelosSistema, publicacoes, publicacaoHabilitada, pedidoEdicao, onPedidoAtendido, onAtualizar }: {
+export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelosSistema, publicacoes, publicacaoHabilitada, pedidoEdicao, onPedidoAtendido, onAtualizar, somenteLeitura = SOMENTE_LEITURA_PADRAO }: {
   escopo: Escopo; eventos: Evento[]; tags: Tag[]; rascunhos: Rascunho[]; modelosSistema: ModeloSistema[]
   publicacoes: Record<string, number>; publicacaoHabilitada: boolean
-  pedidoEdicao?: string | null; onPedidoAtendido?: () => void; onAtualizar: () => void
+  pedidoEdicao?: string | null; onPedidoAtendido?: () => void; onAtualizar: () => void; somenteLeitura?: boolean
 }) {
   const [config, setConfig] = useState<Config | null>(null)
   const [ativacao, setAtivacao] = useState<boolean | null>(null)
@@ -249,7 +259,7 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
 
   async function alternar(cartao: Cartao) {
     const ligar = cartao.situacao.podeLigar
-    if (ocupado || !window.confirm(pedidoDeConfirmacao(cartao.nome, ligar))) return
+    if (somenteLeitura || ocupado || !window.confirm(pedidoDeConfirmacao(cartao.nome, ligar))) return
     const regra = config?.regras.find(r => r.evento_codigo === cartao.codigo)
     const versao = publicado(cartao.codigo)?.versao
     setOcupado(true); setErro(''); setAviso('')
@@ -270,11 +280,11 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
   if (!config) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando mensagens…'}</p>
   const evento = eventos.find(e => e.codigo === editando)
   return <>
-    <GradeCartoes cartoes={cartoes} ocupado={ocupado} aviso={aviso} erro={erro}
+    <GradeCartoes cartoes={cartoes} ocupado={ocupado} somenteLeitura={somenteLeitura} aviso={aviso} erro={erro}
       onAlternar={c => void alternar(c)} onEditar={c => setEditando(c.codigo)} />
     {evento && <JanelaEdicao key={evento.codigo} escopo={escopo} evento={evento} tags={tags}
       rascunho={rascunhos.find(r => r.evento_codigo === evento.codigo)} textoInicial={textoAtual(evento.codigo)}
-      publicada={publicacoes[evento.codigo]} publicacaoHabilitada={publicacaoHabilitada} aviso={avisoPendente(evento.codigo)}
+      publicada={publicacoes[evento.codigo]} publicacaoHabilitada={publicacaoHabilitada} somenteLeitura={somenteLeitura} aviso={avisoPendente(evento.codigo)}
       onFechar={() => setEditando(null)}
       onSalvo={publicado => {
         onAtualizar()
