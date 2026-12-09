@@ -4,6 +4,8 @@ import { extrairTags } from './motor'
 import { AutomacoesProducao, IntegracoesProducao } from './AdministracaoProducao'
 import { dataSimples, estadoSimples, nomeDaMensagem, opcoesDeFiltro, rotuloEstado, type EstadoSimples } from './historicoSimples'
 import { MensagensLigaDesliga } from './MensagensLigaDesliga'
+import { MENSAGENS_COM_CHAVE } from './chavesMensagens'
+import { estadoDoTexto, type SubmissaoMeta } from './estadoDoTexto'
 import './MensageriaCentral.css'
 
 type Unidade = { empresa_id: string; unidade_id: string; nome: string }
@@ -128,6 +130,7 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   const [salvando, setSalvando] = useState(false)
   const [reler, setReler] = useState(0)
   const [versoes, setVersoes] = useState<Rascunho[]>([])
+  const [submissoes, setSubmissoes] = useState<SubmissaoMeta[] | null>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
   const executar = (acao: string, dados: Record<string, unknown> = {}) =>
     supabase.rpc('mensageria_editor_producao', { ...escopo, p_acao: acao, p_dados: dados })
@@ -155,9 +158,19 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
       }
       setErro('')
       setCatalogo(data)
-      const evento = data.eventos.find((item: Evento) => item.codigo === codigo) ?? data.eventos[0]
+      const doDono = data.eventos.filter((item: Evento) => (MENSAGENS_COM_CHAVE as readonly string[]).includes(item.codigo))
+      const evento = doDono.find((item: Evento) => item.codigo === codigo) ?? doDono[0] ?? data.eventos[0]
       if (evento) abrir(evento, data)
     })
+    return () => abort.abort()
+  }, [unidade.empresa_id, unidade.unidade_id, reler])
+
+  useEffect(() => {
+    const abort = new AbortController()
+    void supabase.rpc('mensageria_modelos_meta_leitura', { ...escopo, p_acao: 'historico' })
+      .abortSignal(abort.signal).then(({ data, error }) => {
+        if (!abort.signal.aborted) setSubmissoes(!error && Array.isArray(data) ? data : null)
+      })
     return () => abort.abort()
   }, [unidade.empresa_id, unidade.unidade_id, reler])
 
@@ -249,8 +262,12 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
   }
 
   const rascunhoAtual = catalogo.rascunhos.find(r => r.evento_codigo === codigo)
-  const modeloSistema = catalogo.modelos_sistema.find(m => m.evento_codigo === codigo)
   const publicada = catalogo.publicacoes_internas?.[codigo]
+  const eventosDoDono = catalogo.eventos.filter(e => (MENSAGENS_COM_CHAVE as readonly string[]).includes(e.codigo))
+  const situacaoTexto = estadoDoTexto({
+    evento: codigo, temRascunho: Boolean(rascunhoAtual), versaoRascunho: rascunhoAtual?.versao ?? 0,
+    versaoPublicada: publicada, submissoes,
+  })
   return <>
     {erro && <p role="alert">{erro} <button type="button" onClick={() => setReler(r => r + 1)}>Recarregar</button></p>}
     {aviso && <p className="msg-save-status" role="status">{aviso}</p>}
@@ -261,24 +278,15 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
             const proximo = catalogo.eventos.find(item => item.codigo === e.target.value)
             if (proximo) { setErro(''); abrir(proximo, catalogo) }
           }}><option value="" disabled>Selecione o evento</option>
-            {catalogo.eventos.map(item => <option key={item.codigo} value={item.codigo}>{item.label}</option>)}
+            {eventosDoDono.map(item => <option key={item.codigo} value={item.codigo}>{item.label}</option>)}
           </select>
         </label>
         {evento?.descricao && <p>{evento.descricao}</p>}
-        {modeloSistema && <p>Modelo de sistema · {modeloSistema.estado === 'publicada' ? 'publicação interna' : 'padrão do sistema'}</p>}
-        {rascunhoAtual && <p>Rascunho salvo · versão {rascunhoAtual.versao}</p>}
-        {publicada && <p>Publicação interna · versão {publicada}</p>}
-        {catalogo.historico_rascunhos_habilitado && Boolean(versao) &&
-          <button className="msg-quiet" type="button" disabled={salvando} onClick={() => void consultarVersoes()}>Consultar versões</button>}
-        {versoes.length > 0 && <ul>{versoes.map(v => <li key={v.versao}>
-          <button className="msg-quiet" type="button" disabled={salvando} onClick={() => {
-            setNome(v.nome); setTexto(v.texto); setAviso('Versão ' + v.versao + ' carregada. Salve para criar um novo rascunho.')
-          }}>Usar versão {v.versao}</button>
-        </li>)}</ul>}
+        <p role="status" data-estado-texto={situacaoTexto.estado}><strong>{situacaoTexto.texto}</strong></p>
       </aside>
       <section className="msg-editor">
         <h2>Editar mensagem</h2>
-        <label className="msg-label">Nome <input className="msg-input" value={nome} maxLength={120} onChange={e => setNome(e.target.value)} disabled={salvando} /></label>
+        <p className="msg-hint">Escreva um texto informativo (utilidade), sem promoção, oferta ou propaganda. Textos promocionais podem fazer a Meta pausar o modelo. O texto novo só passa a valer depois de aprovado pela Meta.</p>
         <label className="msg-label">Texto
           <textarea className="msg-textarea" ref={campo} value={texto} maxLength={4096} onChange={e => setTexto(e.target.value)} disabled={salvando} />
         </label>
@@ -287,12 +295,22 @@ function CentralUnidade({ unidade, aba, setAba }: { unidade: Unidade; aba: Aba; 
         </div>
         {tagsInvalidas.length > 0 && <p className="msg-issues">Tags incompatíveis com o evento: {tagsInvalidas.join(', ')}.</p>}
         <div className="msg-controls">
-          <button className="msg-primary" type="button" disabled={!evento || !nome.trim() || salvando} onClick={() => void salvar()}>Salvar rascunho</button>
+          <button className="msg-primary" type="button" disabled={!evento || !nome.trim() || salvando} onClick={() => void salvar()}>Salvar texto</button>
+        </div>
+        <details><summary>Avançado (administrador)</summary>
+          <label className="msg-label">Nome interno <input className="msg-input" value={nome} maxLength={120} onChange={e => setNome(e.target.value)} disabled={salvando} /></label>
           {catalogo.publicacao_habilitada && rascunhoAtual && publicada !== versao &&
             <button className="msg-quiet" type="button" onClick={() => void publicar()}
               disabled={salvando || !texto.trim() || tagsInvalidas.length > 0 || rascunhoAtual.nome !== nome || rascunhoAtual.texto !== texto}>Publicar internamente</button>}
-        </div>
-        {!catalogo.publicacao_habilitada && <p className="msg-hint">Publicação indisponível. Salvar um rascunho não altera o envio comercial.</p>}
+          {!catalogo.publicacao_habilitada && <p className="msg-hint">Publicação indisponível. Salvar um texto não altera o envio.</p>}
+          {catalogo.historico_rascunhos_habilitado && Boolean(versao) &&
+            <button className="msg-quiet" type="button" disabled={salvando} onClick={() => void consultarVersoes()}>Consultar versões</button>}
+          {versoes.length > 0 && <ul>{versoes.map(v => <li key={v.versao}>
+            <button className="msg-quiet" type="button" disabled={salvando} onClick={() => {
+              setNome(v.nome); setTexto(v.texto); setAviso('Versão ' + v.versao + ' carregada. Salve para criar um novo rascunho.')
+            }}>Usar versão {v.versao}</button>
+          </li>)}</ul>}
+        </details>
       </section>
       <aside className="msg-preview" aria-label="Prévia WhatsApp">
         <div className="msg-phone">
