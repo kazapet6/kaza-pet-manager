@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { extrairTags } from './motor'
 import { AutomacoesProducao, IntegracoesProducao } from './AdministracaoProducao'
+import { dataSimples, estadoSimples, nomeDaMensagem, opcoesDeFiltro, rotuloEstado, type EstadoSimples } from './historicoSimples'
 import './MensageriaCentral.css'
 
 type Unidade = { empresa_id: string; unidade_id: string; nome: string }
@@ -46,6 +47,33 @@ const dataHora = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
 })
 
+function HistoricoSimples({ registros, erro }: { registros: Registro[] | null; erro: boolean }) {
+  const [filtro, setFiltro] = useState<EstadoSimples | ''>('')
+  const itens = registros?.map(r => ({ r, estado: estadoSimples(r.status, r.status_meta) }))
+    .filter(i => !filtro || i.estado === filtro)
+  return <section className="msg-editor">
+    <h2>Histórico de mensagens</h2>
+    {erro ? <p role="alert">Não foi possível consultar as mensagens desta unidade.</p> :
+      !itens ? <p role="status">Consultando mensagens…</p> : <>
+        <label className="msg-label">Mostrar
+          <select className="msg-input" value={filtro} onChange={e => setFiltro(e.target.value as EstadoSimples | '')}>
+            <option value="">Todas</option>
+            {opcoesDeFiltro().map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+          </select>
+        </label>
+        {!itens.length && <p>Nenhuma mensagem encontrada.</p>}
+        <ul>{itens.map(({ r, estado }) => <li key={r.id}>
+          <strong>{nomeDaMensagem(r.evento_codigo)}</strong> · {rotuloEstado(estado)} · {dataSimples(r.criada_em)}
+          {estado === 'falhou' && <p className="msg-hint">Não foi entregue. Peça ajuda ao administrador.</p>}
+          <details><summary>Detalhes técnicos</summary>
+            {r.atendimento_id && <p>Atendimento {r.atendimento_id}</p>}
+            <ul>{r.tentativas.map(t => <li key={t.numero}>Tentativa {t.numero} · {estados[t.status] ?? t.status}{t.detalhe && ' · ' + t.detalhe}</li>)}</ul>
+          </details>
+        </li>)}</ul>
+      </>}
+  </section>
+}
+
 function Mensagens({ escopo, confirmacoes }: {
   escopo: { p_empresa: string; p_unidade: string }; confirmacoes: boolean;
 }) {
@@ -65,8 +93,9 @@ function Mensagens({ escopo, confirmacoes }: {
   const visiveis = registros?.filter(item =>
     (!confirmacoes || ['NOVO_AGENDAMENTO', 'CONFIRMACAO_AGENDAMENTO', 'AGENDAMENTO_CONFIRMADO_WHATSAPP'].includes(item.evento_codigo)) &&
     (!filtro || (item.status_meta ?? item.status) === filtro))
+  if (!confirmacoes) return <HistoricoSimples registros={registros} erro={erro} />
   return <section className="msg-editor">
-    <h2>{confirmacoes ? 'Solicitações e respostas' : 'Mensagens e tentativas'}</h2>
+    <h2>Solicitações e respostas</h2>
     {erro ? <p role="alert">Não foi possível consultar os registros desta unidade.</p> :
       !visiveis ? <p role="status">Consultando mensagens…</p> : <>
         <label className="msg-label">Filtrar por estado
