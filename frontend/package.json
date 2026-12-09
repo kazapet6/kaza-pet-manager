@@ -46,6 +46,7 @@
     "test:estado-texto": "node --experimental-strip-types src/mensageria/testesEstadoDoTexto.ts",
     "test:confirmacao-fixa": "node --experimental-strip-types src/mensageria/testesConfirmacaoFixa.ts",
     "test:ultimo-banho": "node --experimental-strip-types ../supabase/functions/_shared/whatsapp-eventos/testesUltimoBanhoPacote.ts",
+    "test:ultimo-banho-contagem": "node --experimental-strip-types ../supabase/functions/_shared/whatsapp-eventos/testesUltimoBanhoContagem.ts",
     "test:previa-texto": "node --experimental-strip-types src/mensageria/testesPreviaTexto.ts",
     "test:retirada-adicional": "node --experimental-strip-types src/remarcacao/testesRetiradaAdicional.ts",
     "test:recebimento-data-efetiva": "node --experimental-strip-types src/conclusaoAtendimento/testesRecebimentoDataEfetiva.ts"

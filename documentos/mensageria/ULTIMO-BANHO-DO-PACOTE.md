@@ -51,3 +51,26 @@ Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 
 - Desfazer no HML: aplicar `ultimo_banho_do_pacote_20261209_rollback.sql`.
 - Teste de ponta a ponta no HML (passos 2 a 9): pendente.
 - **09/12/2026: aplicada em produção em 3 partes (pelo Claude), nenhuma regra de Último banho criada.**
+
+## Correção da contagem (09/12/2026, rascunho, NÃO aplicado)
+Branch `feature/ultimo-banho-contagem`. Problema: a função `whatsapp_snapshot_ultimo_do_pacote` contava todos os créditos do ciclo como "banho", inclusive extras. Um pacote com 2 Banho + 1 Hidratação saía "3 de 3" em vez de "2 de 2".
+
+**Regra nova**
+- **Números da mensagem** (total, utilizados, restantes): só serviços de banho.
+- **Gatilho**: continua olhando todos os créditos do ciclo (nenhum pendente). O último atendimento do pacote, de qualquer serviço, é quem dispara.
+- Ciclo sem nenhum crédito de banho (só extras): não envia.
+- Crédito perdido não conta. Um evento por ciclo continua valendo. O Resumo não foi tocado. Texto de modelo da Meta não foi tocado. A regra de Último banho continua desligada em produção (1 regra, 0 ativa; conferido só com leitura).
+
+**Como o sistema decide o que é "banho"**
+Não existe coluna de categoria em `public.servicos`. Foi criada uma lista única, a tabela `mensageria_interna.whatsapp_servicos_banho` (só o id do serviço), preenchida com: Banho, Banho e tosa bebê, Banho e tosa na maquina, Banho e tosa na tesoura. Serviço novo: inserir uma linha nessa tabela, e só nela. Nenhum dado é apagado.
+
+**Arquivos**: `supabase/candidatas/ultimo_banho_contagem_20261209.sql` (+ `_rollback.sql`), modelo e teste em `supabase/functions/_shared/whatsapp-eventos/ultimoBanhoContagem.ts` e `testesUltimoBanhoContagem.ts` (`npm run test:ultimo-banho-contagem`, na pasta `frontend`).
+
+**Testado**
+- Local: caso real, só banhos, banho + extra na mesma visita, extra em visita separada, pacote só de extras, perdido, duplicado, serviço novo.
+- Produção, só leitura, ciclo `d1e945df…` (contrato `f8e9686b…`): 3 créditos (2 Banho + 1 Hidratação) → **2 de 2, restantes 0**.
+- HML, em transação desfeita: tabela e função criam e rodam sem erro.
+
+**Risco principal**: serviço de banho novo que não entrar na lista conta como extra. Se o pacote só tiver esse serviço, a mensagem não sai (falha no lado seguro). Outro ponto: com extra em visita separada depois dos banhos, a mensagem sai só no último extra.
+
+**Para aplicar (depois do "sim")**: aplicar o SQL no HML, testar com número de teste (passos do início deste documento), só depois produção. Desfazer: `ultimo_banho_contagem_20261209_rollback.sql`.
