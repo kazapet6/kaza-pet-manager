@@ -26,3 +26,12 @@ assert.equal(estadoDoTexto({ ...base, submissoes: sub('APPROVED', 3, 'PACOTE_REN
 assert.match(estadoDoTexto({ ...base, submissoes: sub('PENDING') }).texto, /texto antigo continua/)
 
 console.log('OK: estado do texto conferido.')
+
+import { avisoDoCartao } from './estadoDoTexto.ts'
+for (const e of ['rascunho', 'publicado', 'aguardando'] as const) {
+  assert.equal(avisoDoCartao(e), 'Aguardando aprovação da Meta. O texto antigo continua sendo enviado.', e)
+}
+assert.match(avisoDoCartao('recusado') ?? '', /Recusado/)
+assert.match(avisoDoCartao('pausado') ?? '', /pausado/)
+for (const e of ['em_uso', 'aprovado', 'desconhecido'] as const) assert.equal(avisoDoCartao(e), null, e)
+console.log('OK: avisos do cartão conferidos.')

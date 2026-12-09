@@ -34,3 +34,13 @@ export function estadoDoTexto(e: {
   }
   return { estado: 'desconhecido', texto: 'Não foi possível conferir a aprovação na Meta.' }
 }
+
+// Aviso curto para o cartão da mensagem: só aparece quando o texto novo ainda não vale.
+export function avisoDoCartao(estado: EstadoTexto): string | null {
+  if (estado === 'rascunho' || estado === 'publicado' || estado === 'aguardando') {
+    return 'Aguardando aprovação da Meta. O texto antigo continua sendo enviado.'
+  }
+  if (estado === 'recusado') return 'Recusado pela Meta. Revise o texto e salve de novo.'
+  if (estado === 'pausado') return 'Modelo pausado pela Meta. Peça ajuda ao administrador.'
+  return null
+}

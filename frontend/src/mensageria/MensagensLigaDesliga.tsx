@@ -1,47 +1,186 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import Modal from '../components/ui/Modal'
 import { prepararCorpoMeta } from '../../../supabase/functions/_shared/whatsapp-eventos/templates'
+import { extrairTags } from './motor'
 import { MENSAGENS_COM_CHAVE, pedidoDeConfirmacao, situacaoDaChave, type RegraChave, type SituacaoChave } from './chavesMensagens'
+import { avisoDoCartao, estadoDoTexto, type SubmissaoMeta } from './estadoDoTexto'
+import { previaComExemplos } from './previaTexto'
+import './MensagensGrade.css'
 
 type Escopo = { p_empresa: string; p_unidade: string }
 type Evento = { codigo: string; label: string; contexto: string }
-type Tag = { codigo: string; contextos: string[] }
-type Rascunho = { evento_codigo: string; texto: string; versao: number }
+type Tag = { codigo: string; label: string; contextos: string[]; exemplo: string | null }
+type Rascunho = { evento_codigo: string; nome: string; texto: string; versao: number }
+type ModeloSistema = { evento_codigo: string; modelo_nome: string; texto: string }
 type Regra = RegraChave & { evento_codigo: string }
-type Config = { regras: Regra[]; modelos_publicados: Rascunho[] }
+type Config = { regras: Regra[]; modelos_publicados: { evento_codigo: string; texto: string; versao: number }[] }
 
-export type ItemChave = { codigo: string; nome: string; situacao: SituacaoChave }
+export type Cartao = {
+  codigo: string; nome: string; situacao: SituacaoChave; previa: string; aviso: string | null
+}
 
-export function ListaChaves({ itens, ocupado, aviso, erro, onAlternar }: {
-  itens: ItemChave[]; ocupado: boolean; aviso: string; erro: string; onAlternar: (item: ItemChave) => void
+export function CartaoMensagem({ cartao, ocupado, onAlternar, onEditar }: {
+  cartao: Cartao; ocupado: boolean; onAlternar: () => void; onEditar: () => void
 }) {
-  return <section className="msg-editor">
-    <h2>Mensagens automáticas</h2>
-    <p className="msg-hint">Use texto informativo (utilidade): avisos sobre agendamento, pacote e atendimento. Não use promoções, ofertas ou propaganda, senão a Meta pode pausar o modelo.</p>
+  const ligada = cartao.situacao.estado === 'ligada'
+  const bloqueada = !cartao.situacao.podeLigar && !cartao.situacao.podeDesligar
+  return <article className={'msg-cartao' + (bloqueada ? ' bloqueado' : '')} aria-label={cartao.nome}>
+    <header className="msg-cartao-topo">
+      <strong>{cartao.nome}</strong>
+      <button type="button" role="switch" aria-checked={ligada} aria-label={'Chave: ' + cartao.nome}
+        className={'msg-chave' + (ligada ? ' ligada' : '')} disabled={ocupado || bloqueada} onClick={onAlternar}>
+        {ligada ? 'Ligada' : 'Desligada'}
+      </button>
+    </header>
+    {bloqueada
+      ? <p className="msg-cartao-motivo">🔒 {cartao.situacao.texto}</p>
+      : <p className="msg-cartao-estado">{cartao.situacao.texto}</p>}
+    <div className="msg-cartao-previa" aria-label="Prévia no WhatsApp">
+      <p className="msg-bubble">{cartao.previa || 'Sem texto cadastrado ainda.'}</p>
+    </div>
+    {cartao.aviso && <p className="msg-cartao-aviso" role="status">⏳ {cartao.aviso}</p>}
+    <footer><button type="button" className="msg-quiet" onClick={onEditar}>Editar</button></footer>
+  </article>
+}
+
+export function GradeCartoes({ cartoes, ocupado, aviso, erro, onAlternar, onEditar }: {
+  cartoes: Cartao[]; ocupado: boolean; aviso: string; erro: string
+  onAlternar: (cartao: Cartao) => void; onEditar: (cartao: Cartao) => void
+}) {
+  return <section className="msg-grade-tela">
+    <p className="msg-aviso-fixo">ℹ️ Use texto informativo, sem promoção: a Meta pode pausar mensagens com propaganda.</p>
     {erro && <p role="alert">{erro}</p>}
     {aviso && <p role="status">{aviso}</p>}
-    <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>
-      {itens.map(item => <li key={item.codigo} style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
-        <span><strong>{item.nome}</strong><br /><small>{item.situacao.texto}</small></span>
-        <button type="button" role="switch" aria-checked={item.situacao.estado === 'ligada'}
-          aria-label={item.nome}
-          className={item.situacao.estado === 'ligada' ? 'msg-primary' : 'msg-quiet'}
-          disabled={ocupado || !(item.situacao.podeLigar || item.situacao.podeDesligar)}
-          onClick={() => onAlternar(item)}>{item.situacao.estado === 'ligada' ? 'Ligada' : 'Desligada'}</button>
-      </li>)}
-    </ul>
+    <div className="msg-grade">
+      {cartoes.map(c => <CartaoMensagem key={c.codigo} cartao={c} ocupado={ocupado}
+        onAlternar={() => onAlternar(c)} onEditar={() => onEditar(c)} />)}
+    </div>
   </section>
 }
 
-export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, publicacoes }: {
-  escopo: Escopo; eventos: Evento[]; tags: Tag[]; rascunhos: Rascunho[]; publicacoes: Record<string, number>
+function JanelaEdicao({ escopo, evento, tags, rascunho, textoInicial, publicada, publicacaoHabilitada, aviso, onFechar, onSalvo }: {
+  escopo: Escopo; evento: Evento; tags: Tag[]; rascunho?: Rascunho; textoInicial: string; publicada?: number
+  publicacaoHabilitada: boolean; aviso: string | null; onFechar: () => void; onSalvo: () => void
+}) {
+  const [texto, setTexto] = useState(textoInicial)
+  const [nome, setNome] = useState(rascunho?.nome ?? evento.label)
+  const [versao, setVersao] = useState(rascunho?.versao ?? 0)
+  const [erro, setErro] = useState('')
+  const [info, setInfo] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [versoes, setVersoes] = useState<Rascunho[]>([])
+  const campo = useRef<HTMLTextAreaElement>(null)
+  const executar = (acao: string, dados: Record<string, unknown>) =>
+    supabase.rpc('mensageria_editor_producao', { ...escopo, p_acao: acao, p_dados: dados })
+  const tagsDoEvento = tags.filter(t => t.contextos.includes(evento.contexto))
+  const invalidas = extrairTags(texto).filter(t => !tagsDoEvento.some(x => x.codigo === t))
+  const alterado = texto !== textoInicial
+
+  function fechar() {
+    if (alterado && !window.confirm('Descartar as alterações deste texto?')) return
+    onFechar()
+  }
+  function inserirTag(tag: Tag) {
+    const inicio = campo.current?.selectionStart ?? texto.length
+    const fim = campo.current?.selectionEnd ?? inicio
+    const marcador = '{{' + tag.codigo + '}}'
+    const novo = texto.slice(0, inicio) + marcador + texto.slice(fim)
+    if (novo.length > 4096) return
+    setTexto(novo)
+    requestAnimationFrame(() => {
+      campo.current?.focus()
+      campo.current?.setSelectionRange(inicio + marcador.length, inicio + marcador.length)
+    })
+  }
+  async function salvar() {
+    if (!nome.trim() || !texto.trim() || invalidas.length || salvando) return
+    setSalvando(true); setErro(''); setInfo('')
+    try {
+      const { data, error } = await executar('salvar_rascunho', {
+        evento_codigo: evento.codigo, nome: nome.trim(), texto, versao_esperada: versao,
+      })
+      if (error || !data) {
+        setErro(error?.code === '40001' ? 'Outra edição foi salva. Copie suas alterações antes de recarregar.' : 'Não foi possível salvar o texto.')
+        return
+      }
+      setVersao(data.versao)
+      onSalvo()
+    } finally { setSalvando(false) }
+  }
+  async function publicar() {
+    setSalvando(true); setErro(''); setInfo('')
+    try {
+      const { data, error } = await executar('publicar_internamente', { evento_codigo: evento.codigo, versao_esperada: versao })
+      if (error || data?.estado !== 'publicacao_interna') setErro('Revise o texto e as etiquetas do texto salvo.')
+      else { setInfo('Texto publicado internamente. A aprovação na Meta é feita pelo administrador.'); onSalvo() }
+    } finally { setSalvando(false) }
+  }
+  async function consultarVersoes() {
+    setSalvando(true); setErro('')
+    try {
+      const { data, error } = await executar('historico_rascunhos', { evento_codigo: evento.codigo })
+      if (error || !Array.isArray(data)) setErro('Não foi possível consultar as versões anteriores.')
+      else setVersoes(data)
+    } finally { setSalvando(false) }
+  }
+
+  return <Modal aberto titulo={'Editar: ' + evento.label} onClose={fechar} maxWidth="1000px">
+    {aviso && <p className="msg-cartao-aviso" role="status">⏳ {aviso}</p>}
+    {erro && <p role="alert">{erro}</p>}
+    {info && <p role="status">{info}</p>}
+    <div className="msg-janela">
+      <div>
+        <p className="msg-hint">Texto informativo, sem promoção, oferta ou propaganda. O texto novo só passa a valer depois de aprovado pela Meta.</p>
+        <label className="msg-label">Texto da mensagem
+          <textarea className="msg-textarea" ref={campo} value={texto} maxLength={4096} disabled={salvando}
+            onChange={e => setTexto(e.target.value)} />
+        </label>
+        <div className="msg-tags" aria-label="Etiquetas disponíveis">
+          {tagsDoEvento.map(t => <button type="button" className="msg-tag" key={t.codigo} disabled={salvando}
+            onClick={() => inserirTag(t)}>{t.label}</button>)}
+        </div>
+        {invalidas.length > 0 && <p className="msg-issues">Etiquetas que não servem para esta mensagem: {invalidas.join(', ')}.</p>}
+        <div className="msg-controls">
+          <button type="button" className="msg-primary" disabled={salvando || !texto.trim() || invalidas.length > 0}
+            onClick={() => void salvar()}>Salvar texto</button>
+          <button type="button" className="msg-quiet" disabled={salvando} onClick={fechar}>Cancelar</button>
+        </div>
+        <details><summary>Avançado (administrador)</summary>
+          <label className="msg-label">Nome interno <input className="msg-input" value={nome} maxLength={120} disabled={salvando} onChange={e => setNome(e.target.value)} /></label>
+          {publicacaoHabilitada && rascunho && publicada !== versao &&
+            <button type="button" className="msg-quiet" disabled={salvando || alterado || invalidas.length > 0} onClick={() => void publicar()}>Publicar internamente</button>}
+          {Boolean(versao) && <button type="button" className="msg-quiet" disabled={salvando} onClick={() => void consultarVersoes()}>Consultar versões</button>}
+          {versoes.length > 0 && <ul>{versoes.map(v => <li key={v.versao}>
+            <button type="button" className="msg-quiet" disabled={salvando} onClick={() => { setNome(v.nome); setTexto(v.texto) }}>Usar versão {v.versao}</button>
+          </li>)}</ul>}
+        </details>
+      </div>
+      <aside className="msg-phone" aria-label="Prévia no WhatsApp">
+        <div className="msg-phone-top">WhatsApp <span>Exemplo</span></div>
+        <p className="msg-bubble">{previaComExemplos(texto, tagsDoEvento) || 'Digite uma mensagem para visualizar.'}</p>
+      </aside>
+    </div>
+  </Modal>
+}
+
+export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelosSistema, publicacoes, publicacaoHabilitada, pedidoEdicao, onPedidoAtendido, onAtualizar }: {
+  escopo: Escopo; eventos: Evento[]; tags: Tag[]; rascunhos: Rascunho[]; modelosSistema: ModeloSistema[]
+  publicacoes: Record<string, number>; publicacaoHabilitada: boolean
+  pedidoEdicao?: string | null; onPedidoAtendido?: () => void; onAtualizar: () => void
 }) {
   const [config, setConfig] = useState<Config | null>(null)
   const [ativacao, setAtivacao] = useState<boolean | null>(null)
+  const [submissoes, setSubmissoes] = useState<SubmissaoMeta[] | null>(null)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [revisao, atualizar] = useState(0)
+  const [editando, setEditando] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (pedidoEdicao) { setEditando(pedidoEdicao); onPedidoAtendido?.() }
+  }, [pedidoEdicao])
 
   useEffect(() => {
     const abort = new AbortController()
@@ -59,40 +198,58 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, publica
     return () => abort.abort()
   }, [escopo.p_empresa, escopo.p_unidade, revisao])
 
+  useEffect(() => {
+    const abort = new AbortController()
+    void supabase.rpc('mensageria_modelos_meta_leitura', { ...escopo, p_acao: 'historico' })
+      .abortSignal(abort.signal).then(({ data, error }) => {
+        if (!abort.signal.aborted) setSubmissoes(!error && Array.isArray(data) ? data : null)
+      })
+    return () => abort.abort()
+  }, [escopo.p_empresa, escopo.p_unidade, rascunhos])
+
   const publicado = (codigo: string) => config?.modelos_publicados?.find(r => r.evento_codigo === codigo) ??
     rascunhos.find(r => r.evento_codigo === codigo && r.versao === publicacoes[codigo])
 
-  const itens: ItemChave[] = MENSAGENS_COM_CHAVE.flatMap(codigo => {
+  const textoAtual = (codigo: string) =>
+    rascunhos.find(r => r.evento_codigo === codigo)?.texto ?? modelosSistema.find(m => m.evento_codigo === codigo)?.texto ?? ''
+  const avisoPendente = (codigo: string) => {
+    const r = rascunhos.find(x => x.evento_codigo === codigo)
+    return avisoDoCartao(estadoDoTexto({
+      evento: codigo, temRascunho: Boolean(r), versaoRascunho: r?.versao ?? 0, versaoPublicada: publicacoes[codigo], submissoes,
+    }).estado)
+  }
+
+  const cartoes: Cartao[] = MENSAGENS_COM_CHAVE.flatMap(codigo => {
     const evento = eventos.find(e => e.codigo === codigo)
     if (!evento || !config) return []
     const rascunho = publicado(codigo)
+    const tagsDoEvento = tags.filter(t => t.contextos.includes(evento.contexto))
     let modeloValido = false
     if (rascunho) {
-      try {
-        prepararCorpoMeta(rascunho.texto, tags.filter(t => t.contextos.includes(evento.contexto)).map(t => t.codigo))
-        modeloValido = true
-      } catch { /* texto inválido: a chave não liga */ }
+      try { prepararCorpoMeta(rascunho.texto, tagsDoEvento.map(t => t.codigo)); modeloValido = true } catch { /* texto inválido: não liga */ }
     }
     const regra = config.regras.find(r => r.evento_codigo === codigo)
-    return [{ codigo, nome: evento.label, situacao: situacaoDaChave({
-      codigo, regra, versaoPublicada: rascunho?.versao, modeloValido, ativacaoHabilitada: ativacao,
-    }) }]
+    return [{
+      codigo, nome: evento.label,
+      situacao: situacaoDaChave({ codigo, regra, versaoPublicada: rascunho?.versao, modeloValido, ativacaoHabilitada: ativacao }),
+      previa: previaComExemplos(textoAtual(codigo), tagsDoEvento), aviso: avisoPendente(codigo),
+    }]
   })
 
-  async function alternar(item: ItemChave) {
-    const ligar = item.situacao.podeLigar
-    if (ocupado || !window.confirm(pedidoDeConfirmacao(item.nome, ligar))) return
-    const regra = config?.regras.find(r => r.evento_codigo === item.codigo)
-    const versao = publicado(item.codigo)?.versao
+  async function alternar(cartao: Cartao) {
+    const ligar = cartao.situacao.podeLigar
+    if (ocupado || !window.confirm(pedidoDeConfirmacao(cartao.nome, ligar))) return
+    const regra = config?.regras.find(r => r.evento_codigo === cartao.codigo)
+    const versao = publicado(cartao.codigo)?.versao
     setOcupado(true); setErro(''); setAviso('')
     try {
       const { error } = ligar
         ? await supabase.functions.invoke('mensageria-templates-meta', { body: {
-          empresa: escopo.p_empresa, unidade: escopo.p_unidade, acao: 'ativar', evento: item.codigo,
+          empresa: escopo.p_empresa, unidade: escopo.p_unidade, acao: 'ativar', evento: cartao.codigo,
           metaId: regra?.meta_template_id, metaNome: regra?.meta_nome, versao,
         } })
         : await supabase.rpc('mensageria_admin_automacoes', {
-          ...escopo, p_acao: 'desativar', p_dados: { evento: item.codigo },
+          ...escopo, p_acao: 'desativar', p_dados: { evento: cartao.codigo },
         })
       if (error) setErro('Não foi possível alterar. Nada foi mudado. Peça ajuda ao administrador.')
       else { setAviso(ligar ? 'Mensagem ligada.' : 'Mensagem desligada.'); atualizar(n => n + 1) }
@@ -100,5 +257,14 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, publica
   }
 
   if (!config) return <p role={erro ? 'alert' : 'status'}>{erro || 'Carregando mensagens…'}</p>
-  return <ListaChaves itens={itens} ocupado={ocupado} aviso={aviso} erro={erro} onAlternar={item => void alternar(item)} />
+  const evento = eventos.find(e => e.codigo === editando)
+  return <>
+    <GradeCartoes cartoes={cartoes} ocupado={ocupado} aviso={aviso} erro={erro}
+      onAlternar={c => void alternar(c)} onEditar={c => setEditando(c.codigo)} />
+    {evento && <JanelaEdicao key={evento.codigo} escopo={escopo} evento={evento} tags={tags}
+      rascunho={rascunhos.find(r => r.evento_codigo === evento.codigo)} textoInicial={textoAtual(evento.codigo)}
+      publicada={publicacoes[evento.codigo]} publicacaoHabilitada={publicacaoHabilitada} aviso={avisoPendente(evento.codigo)}
+      onFechar={() => setEditando(null)}
+      onSalvo={() => { setAviso('Texto salvo.'); setEditando(null); onAtualizar() }} />}
+  </>
 }
