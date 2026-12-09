@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { rotuloStatusContrato, STATUS_CONTRATO_FILTRO } from "../../../supabase/functions/_shared/contrato-acoes-admin.ts";
 import EditorPet from "../components/EditorPet";
 import type { Pet } from "../types/Pet";
 import { valorValidoVenda } from "../../../supabase/functions/_shared/contrato-venda.ts";
@@ -152,8 +153,8 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
         </div>
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="todos">Todos os status</option>
-          {[...new Set(contratos.map((c) => c.status))].map((s) => (
-            <option key={s}>{s}</option>
+          {STATUS_CONTRATO_FILTRO.map((s) => (
+            <option key={s} value={s}>{rotuloStatusContrato(s)}</option>
           ))}
         </select>
         <select
@@ -257,7 +258,7 @@ function CardContrato({ contrato, onOpen }: { contrato: ContratoResumoVisual; on
             <span title={contrato.clienteNome}>{contrato.clienteNome}</span>
           </div>
         </div>
-        <span className={`ux-status ${contrato.status === "ativo" ? "ok" : "muted"}`}>{contrato.status}</span>
+        <span className={`ux-status ${contrato.status === "ativo" ? "ok" : contrato.status === "pausado" ? "warning" : "muted"}`}>{rotuloStatusContrato(contrato.status)}</span>
       </header>
       <section className="contrato-card-pacote">
         <strong title={contrato.pacoteNome}>{contrato.pacoteNome}</strong>

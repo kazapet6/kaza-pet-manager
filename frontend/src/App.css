@@ -2440,3 +2440,12 @@ img {
   .novo-barra-servicos-acoes .novo-barra-servicos-venda { grid-column: 1 / -1; max-width: none; justify-self: start; }
   .novo-agendamento-principal--servicos .novo-agendamento-conteudo { padding-top: 16px; }
 }
+
+.ux-status.warning{background:#fff3d6;color:#8a5a00}
+.contrato-acoes-admin{margin-top:18px;padding-top:12px;border-top:1px solid #e3e7e4}
+.contrato-acoes-contextuais{display:flex;flex-wrap:wrap;gap:8px}
+.contrato-form-acao{display:grid;gap:10px;padding:12px;border:1px solid #d9dfdb;border-radius:10px;background:#fafbfa}
+.contrato-form-acao label{display:grid;gap:4px;font-size:13px}
+.contrato-form-acao textarea{min-height:60px}
+.contrato-form-acao > div:last-child{display:flex;gap:8px;justify-content:flex-end}
+.contrato-nota{color:#6c756f;font-size:13px}

@@ -19,6 +19,7 @@
     "test:observacoes": "node --experimental-strip-types src/observacoesAtendimento/testes.ts",
     "test:conclusao": "node --experimental-strip-types src/conclusaoAtendimento/testes.ts",
     "test:pacotes": "node --experimental-strip-types src/pacotes/testes.ts",
+    "test:acoes-admin-contrato": "node --experimental-strip-types src/contratos/testesAcoesAdmin.ts",
     "test:contratos": "node --experimental-strip-types src/contratos/testes.ts",
     "test:materializacao": "node --experimental-strip-types src/contratos/testesMaterializacao.ts",
     "test:creditos": "node --experimental-strip-types src/contratos/testesCreditos.ts",

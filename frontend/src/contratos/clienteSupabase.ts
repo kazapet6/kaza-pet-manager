@@ -5,6 +5,8 @@ import type {
   RespostaVendaContrato,
 } from "./contrato.ts";
 import { agregarCreditos, estadoCredito } from "../../../supabase/functions/_shared/credito-contrato.ts";
+import { ehAdministrador } from "../../../supabase/functions/_shared/contrato-acoes-admin.ts";
+import type { IntencaoAcaoContrato, PreviaAcaoContrato } from "../../../supabase/functions/_shared/contrato-acoes-admin.ts";
 import type { ContagemCreditos, DetalheCicloCreditos, DetalheUnidadeCredito, EstadoCreditoContrato, ResumoContratoCreditos } from "../../../supabase/functions/_shared/credito-contrato.ts";
 type L = Record<string, unknown>;
 export type CicloResumoCard = ContagemCreditos & {
@@ -180,4 +182,22 @@ function estadoMaterializacao(valor: unknown): CicloResumoCard["materializacaoEs
   return ["pendente", "materializando", "materializado", "erro"].includes(String(valor))
     ? valor as CicloResumoCard["materializacaoEstado"]
     : null;
+}
+
+// Ações administrativas de contrato (pausar, retomar, cancelar, excluir). Só administrador; o servidor confere de novo.
+export async function usuarioEhAdministrador() {
+  const { data } = await supabase.auth.getUser();
+  return ehAdministrador(data.user?.app_metadata);
+}
+async function acoesContrato(body: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke("contrato-acoes-admin", { body });
+  if (error) throw new Error("Não foi possível executar a ação do contrato. Tente novamente.");
+  if (data?.status === "erro" || data?.status === "invalido" || data?.status === "conflito") throw new Error(data.mensagem ?? "Não foi possível executar a ação.");
+  return data;
+}
+export async function previaAcoesContrato(contratoId: string) {
+  return (await acoesContrato({ operacao: "previa", contratoId })).previa as PreviaAcaoContrato;
+}
+export async function executarAcaoContrato(intencao: IntencaoAcaoContrato) {
+  return acoesContrato(intencao as unknown as Record<string, unknown>) as Promise<{ status: string; resumo?: Record<string, unknown>; reutilizado?: boolean }>;
 }
