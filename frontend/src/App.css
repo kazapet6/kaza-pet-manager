@@ -2449,3 +2449,8 @@ img {
 .contrato-form-acao textarea{min-height:60px}
 .contrato-form-acao > div:last-child{display:flex;gap:8px;justify-content:flex-end}
 .contrato-nota{color:#6c756f;font-size:13px}
+
+.contrato-card-renovacao { min-height: 32px; }
+.contrato-card-acoes{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border:1px solid #bcd5c3;border-radius:9px;background:#f3f9f4;color:#1f5a33;font-size:12px;font-weight:700;line-height:1;cursor:pointer}
+.contrato-card-acoes:hover{background:#e4f2e8}
+.contrato-card-acoes:focus-visible{outline:3px solid rgba(62,148,91,.3);outline-offset:2px}

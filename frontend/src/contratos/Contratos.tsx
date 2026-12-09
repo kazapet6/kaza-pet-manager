@@ -295,8 +295,8 @@ function CardContrato({ contrato, onOpen, onAcoes, admin }: { contrato: Contrato
       <div className="contrato-card-renovacao">
         <span aria-hidden="true">↻</span>
         {contrato.renovacaoAutomatica ? "Renovação automática" : "Renovação manual"}
+        {admin && <button type="button" className="contrato-card-acoes" onClick={(e) => { e.stopPropagation(); onAcoes(); }}><span aria-hidden="true">⚙</span> Ações</button>}
       </div>
-      {admin && <Button variant="secondary" onClick={onAcoes}>Ações</Button>}
     </article>
   );
 }
