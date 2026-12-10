@@ -77,7 +77,7 @@ function NivelCiclo({ ciclo, abrirServico }: { ciclo: DetalheCicloCreditos; abri
   </div>
 }
 
-export function dataCompleta(valor: string) { const m = /^(d{4})-(d{2})-(d{2})/.exec(valor ?? ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : valor }
+export function dataCompleta(valor: string) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor ?? ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : valor }
 function NivelServico({ servico, abrirCredito, abrirAgendamento }: { servico: ResumoServicoCredito; abrirCredito: (unidade: UnidadeCredito) => void; abrirAgendamento?: (unidade: UnidadeCredito) => void }) {
   return <div className="contrato-nivel-conteudo">
     <section className="contrato-servico-hero"><IconeServico nome={servico.nome} grande /><div><h2>{servico.nome}</h2><p>A cada {servico.intervaloQuantidade} {unidade(servico.intervaloUnidade, servico.intervaloQuantidade)}</p></div><div><span>Consumo do serviço</span><strong>{servico.consumoPercentual}%</strong><small>consumido</small></div></section>
@@ -87,6 +87,9 @@ function NivelServico({ servico, abrirCredito, abrirAgendamento }: { servico: Re
     <div className="contrato-creditos">{servico.unidades.map((item) => {
       const conteudo = <><span className="contrato-ordinal">{ordinal(item.ordinal)}</span><div className="contrato-credito-titulo"><strong><IconeServico nome={servico.nome} compacto />{ordinal(item.ordinal)} {servico.nome}</strong><EstadoCredito valor={item.estadoComercial} /></div><CreditoCampo rotulo={item.estadoComercial === 'consumido' ? 'Data de uso' : 'Data agendada'} valor={data(item.data)} /><CreditoCampo rotulo="Atendimento" valor={rotuloStatus(item.statusAtendimento)} /><CreditoCampo rotulo={item.estadoComercial === 'consumido' ? 'Horário realizado' : 'Horário agendado'} valor={item.horarioInicio ? `${item.horarioInicio}${item.horarioFim ? ` → ${item.horarioFim}` : ''}` : '—'} /></>
       const chave = `${item.ocorrenciaId}-${item.contratoItemId}`
+      // Crédito DISPONÍVEL sempre oferece Reaproveitar; se tem agendamento (ex.: cancelado), oferece também abrir esse agendamento na Agenda.
+      if (item.estadoComercial === 'disponivel' && item.atendimentoId && abrirAgendamento) return <div className="contrato-credito-card contrato-credito-duplo" key={chave}>{conteudo}<div className="contrato-credito-acoes"><button type="button" onClick={() => void abrirCredito(item)}>Reaproveitar</button><button type="button" aria-label={`Abrir agendamento de ${dataCompleta(item.data)}`} onClick={() => abrirAgendamento(item)}>{item.statusAtendimento === 'cancelado' ? 'Ver agendamento cancelado na Agenda' : 'Ver agendamento na Agenda'}</button></div></div>
+      if (item.estadoComercial === 'disponivel') return <button type="button" className="contrato-credito-card" onClick={() => void abrirCredito(item)} key={chave}>{conteudo}<span className="contrato-credito-reaproveitar">Reaproveitar</span><i aria-hidden="true">›</i></button>
       if (item.atendimentoId && abrirAgendamento) return <button type="button" className="contrato-credito-card" aria-label={`Abrir agendamento de ${dataCompleta(item.data)}`} onClick={() => abrirAgendamento(item)} key={chave}>{conteudo}<i aria-hidden="true">›</i></button>
       if (!item.atendimentoId && !(item.estadoComercial === 'aguardando_decisao' || item.estadoComercial === 'revisao_legado') && abrirAgendamento) return <div className="contrato-credito-card sem-agendamento" key={chave}>{conteudo}</div>
       return <button type="button" className="contrato-credito-card" onClick={() => void abrirCredito(item)} key={chave}>{conteudo}<i aria-hidden="true">›</i></button>

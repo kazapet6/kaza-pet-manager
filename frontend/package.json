@@ -20,6 +20,7 @@
     "test:observacoes": "node --experimental-strip-types src/observacoesAtendimento/testes.ts",
     "test:conclusao": "node --experimental-strip-types src/conclusaoAtendimento/testes.ts",
     "test:pacotes": "node --experimental-strip-types src/pacotes/testes.ts",
+    "test:novo-agendamento-credito": "node --experimental-strip-types src/agenda/testesUsoCredito.ts",
     "test:abrir-agendamento": "node --experimental-strip-types src/contratos/testesAbrirAgendamento.ts",
     "test:acoes-admin-contrato": "node --experimental-strip-types src/contratos/testesAcoesAdmin.ts",
     "test:contratos": "node --experimental-strip-types src/contratos/testes.ts",

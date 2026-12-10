@@ -13,7 +13,7 @@ export default function ReaproveitarCredito({ credito, aposReserva }: { credito:
   setTentativa(x); setResultado(null)
   if (x?.enviada) { try { const r = await fluxo044.reconciliar(credito.cicloId, credito.ocorrenciaId, credito.contratoItemId); if (vivo) setResultado(r) } catch { if (vivo) setErro('Resultado desconhecido. Preserve a intenção e consulte novamente o servidor.') } }
   if (credito.estadoComercial !== 'disponivel' && !x) { setPronto(true); return }
-  const l = await invocar044({ operacao: 'listar', cicloId: credito.cicloId }); if (l.status !== 'carregado') throw new Error(l.mensagem)
+  const l = await invocar044({ operacao: 'listar', cicloId: credito.cicloId }); if (l.status !== 'carregado') throw new Error('mensagem' in l ? l.mensagem : 'Resposta inesperada.')
   if (vivo) { setLista(l); setFuncionario(x?.pedido.funcionarioResponsavelId ?? l.funcionarioPadraoId); setData(x?.pedido.data ?? ''); setHora(x?.pedido.horario ?? ''); setMotivo(x?.pedido.motivo ?? ''); setSelecionados(x?.pedido.creditos.map(c => c.contratoItemId) ?? [credito.contratoItemId]); setPronto(true) }
  } catch (e) { if (vivo) setErro(e instanceof Error ? e.message : 'Não foi possível consultar o crédito.') } finally { if (vivo) setPronto(true) } })(); return () => { vivo = false } }, [credito.cicloId, credito.ocorrenciaId, credito.contratoItemId, credito.versao, credito.estadoComercial])
  const unidades = (lista?.unidades ?? []).filter(x => x.ocorrenciaId === credito.ocorrenciaId && x.reaproveitavel === true), principal = unidades.find(x => x.contratoItemId === credito.contratoItemId)

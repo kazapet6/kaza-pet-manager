@@ -2464,3 +2464,23 @@ img {
 
 .contrato-credito-card.sem-agendamento { cursor: default; padding-right: 14px; }
 .contrato-credito-card.sem-agendamento:hover { border-color: #dfe6e1; box-shadow: none; transform: none; }
+
+/* Novo agendamento: crédito de pacote */
+.novo-credito-pacote { margin-bottom: 14px; padding: 14px; border: 1px solid rgba(79, 125, 80, .4); border-radius: 15px; background: var(--primary-soft); display: grid; gap: 8px; }
+.novo-credito-pacote h4 { margin: 0; }
+.novo-credito-pacote > p { margin: 0; font-size: .9rem; }
+.novo-credito-pacote > label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: white; cursor: pointer; }
+.novo-credito-pacote > label.selecionada { border-color: var(--primary); }
+.novo-credito-pacote > label span { display: grid; gap: 2px; }
+.novo-credito-pacote small { color: var(--color-text-muted, #5f6b61); }
+.novo-revisao-credito ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.novo-revisao-credito li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.novo-revisao-credito li small { display: block; color: var(--color-text-muted, #5f6b61); }
+
+.contrato-credito-reaproveitar { grid-column: 1 / -1; justify-self: start; padding: 4px 12px; border-radius: 999px; background: #e8f3ec; color: #1c6840; font-weight: 600; font-size: .85rem; }
+.contrato-credito-duplo { padding-right: 14px; }
+.contrato-credito-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.contrato-credito-acoes button { padding: 6px 12px; border: 1px solid #9fc9aa; border-radius: 999px; background: #fff; color: #1c6840; font-weight: 600; cursor: pointer; }
+.novo-revisao-credito li strong { font-size: 1rem; text-align: right; }
+.novo-revisao-credito li > span { font-size: 1rem; }
+.novo-revisao-credito > span { font-size: .85rem; }
