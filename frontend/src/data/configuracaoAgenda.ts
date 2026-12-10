@@ -43,6 +43,8 @@ export type DadosServico = {
   precoBase: string
   ativo: boolean
   agendamentoCliente: boolean
+  /** Adicional de pacote: id do servico base (credito exigido). null/ausente = servico comum. */
+  exigeCreditoDeServicoId?: string | null
 }
 
 export type DadosEtapa = {
@@ -193,6 +195,7 @@ export async function salvarServico(dados: DadosServico, id?: string) {
     preco_base: dados.precoBase,
     ativo: dados.ativo,
     agendamento_cliente: dados.agendamentoCliente,
+    exige_credito_de_servico_id: dados.exigeCreditoDeServicoId ?? null,
   }
   const resultado = id
     ? await supabase.from('servicos').update(registro).eq('id', id).select('id').single()

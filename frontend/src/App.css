@@ -2484,3 +2484,38 @@ img {
 .novo-revisao-credito li strong { font-size: 1rem; text-align: right; }
 .novo-revisao-credito li > span { font-size: 1rem; }
 .novo-revisao-credito > span { font-size: .85rem; }
+
+/* Novo agendamento: layout compacto (janela estreita, passos no topo, resumo no rodape) */
+.novo-agendamento-modal { width: min(94vw, 600px) !important; height: min(92vh, 860px); }
+.novo-agendamento { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: calc(min(92vh, 860px) - 66px); }
+.novo-agendamento-principal { grid-row: 2; grid-column: 1; }
+.novo-agendamento-acoes { grid-row: 3; grid-column: 1; padding: 10px 16px; }
+.novo-agendamento-conteudo { padding: 16px clamp(14px, 3vw, 22px) 18px; gap: 12px; }
+.novo-agendamento-conteudo > header span { display: none; }
+.novo-agendamento-conteudo > header h3, .novo-agendamento-principal--servicos .novo-agendamento-conteudo > header h3 { font-size: 1.15rem; margin: 0; }
+.novo-agendamento-conteudo > header p { font-size: .78rem; }
+.novo-passos { grid-row: 1; grid-column: 1; padding: 10px 14px; border-bottom: 1px solid var(--color-border); background: #f7f9f4; }
+.novo-passos ol { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.novo-passos li { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--color-text-muted); font-size: .72rem; font-weight: 650; }
+.novo-passos li:not(:last-child)::after { content: '›'; margin-left: 4px; color: var(--color-border-strong, #b9c4b8); font-weight: 400; }
+.novo-passos li i { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--color-border-strong, #b9c4b8); border-radius: 999px; font-size: .66rem; font-style: normal; background: white; }
+.novo-passos li.atual { color: var(--color-primary-dark); font-weight: 850; }
+.novo-passos li.atual i, .novo-passos li.concluida i { border-color: var(--color-primary); color: white; background: var(--color-primary); }
+.novo-passos li.atual span { text-decoration: underline; text-underline-offset: 3px; }
+.novo-rodape-total { margin-top: 2px; color: var(--color-text-muted); font-size: .76rem; }
+.novo-rodape-total strong { color: var(--color-primary-dark); }
+.novo-servicos-compactos { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+.novo-servicos-compactos label { display: flex !important; align-items: center; gap: 8px; min-height: 0 !important; padding: 7px 10px !important; border-radius: 10px !important; cursor: pointer; }
+.novo-servicos-compactos .novo-servico-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+.novo-servicos-compactos .novo-servico-preco { flex: none; color: var(--color-text-muted); font-size: .74rem; white-space: nowrap; }
+.novo-servicos-compactos .novo-servico-etiqueta { flex: none; padding: 1px 7px; border-radius: 999px; color: #1c6840; background: #e8f3ec; font-size: .68rem; font-style: normal; font-weight: 700; white-space: nowrap; }
+.novo-servicos-compactos label.adicional { border-style: dashed; }
+.novo-credito-pacote { margin-bottom: 8px; padding: 9px 11px; gap: 5px; border-radius: 12px; }
+.novo-credito-pacote h4 { font-size: .86rem; }
+.novo-credito-pacote > p { font-size: .76rem; }
+.novo-credito-pacote > label { padding: 6px 10px; border-radius: 10px; }
+.novo-credito-pacote > label span { gap: 0; font-size: .8rem; }
+.novo-credito-pacote small { font-size: .7rem; }
+@media (max-width: 480px) { .novo-passos li span { display: none; } .novo-passos li.atual span { display: inline; } .novo-servicos-compactos { grid-template-columns: 1fr !important; } }
+.servico-etiqueta-adicional { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; color: #1c6840; background: #e8f3ec; font-size: .72rem; font-style: normal; font-weight: 700; vertical-align: middle; }
+.servico-etiqueta-adicional { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; color: #1c6840; background: #e8f3ec; font-size: .72rem; font-style: normal; font-weight: 700; vertical-align: middle; }

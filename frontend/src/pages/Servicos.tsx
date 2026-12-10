@@ -16,6 +16,7 @@ import {
   salvarModificador,
   salvarServico,
 } from '../data/configuracaoAgenda'
+import { opcoesServicoBase, rotuloAdicional, validarAdicionalDePacote } from './adicionalPacote'
 import type { Pet, Raca } from '../types/Pet'
 import type { PoliticaEsperaEtapa, RecursoEtapa, Servico, ServicoEtapa, ServicoEtapaRecurso, ServicoModificador, ServicoRegraPreco } from '../types/Agenda'
 
@@ -37,6 +38,8 @@ export default function Servicos() {
   const [precoBaseCentavos, setPrecoBaseCentavos] = useState(0)
   const [ativo, setAtivo] = useState(true)
   const [agendamentoCliente, setAgendamentoCliente] = useState(false)
+  const [adicionalPacote, setAdicionalPacote] = useState(false)
+  const [baseCreditoId, setBaseCreditoId] = useState('')
   const [especies, setEspecies] = useState<NonNullable<Pet['especie']>[]>(['cao', 'gato'])
   const [portes, setPortes] = useState<NonNullable<Pet['porte']>[]>(todosPortes)
   const [racasBloqueadas, setRacasBloqueadas] = useState<string[]>([])
@@ -89,7 +92,7 @@ export default function Servicos() {
   const racasEncontradas = useMemo(() => filtrarRacas(racas, buscaRaca, especies, racasBloqueadas), [buscaRaca, especies, racas, racasBloqueadas])
 
   function novoServico() {
-    setServicoId(null); setNome(''); setDescricao(''); setPrecoBaseCentavos(0); setAtivo(true); setAgendamentoCliente(false); setAba('geral')
+    setServicoId(null); setNome(''); setDescricao(''); setPrecoBaseCentavos(0); setAtivo(true); setAgendamentoCliente(false); setAdicionalPacote(false); setBaseCreditoId(''); setAba('geral')
     setAjustesPorte(ajustesPorteVazios()); setAjustesPelagem(ajustesPelagemVazios()); setAjustesTemperamento(ajustesTemperamentoVazios()); setAdicionandoRacaPreco(false); setAdicionandoPeso(false)
     setEspecies(['cao', 'gato']); setPortes(todosPortes); setRacasBloqueadas([]); setDependencias([]); setFuncionarios([]); setModoExecucao('proprio'); setServicoBaseId(''); setEtapaAlvoId(''); setModalAberto(true)
   }
@@ -100,7 +103,7 @@ export default function Servicos() {
     setAjustesPorte(carregarAjustes(todosPortes, regrasDoServico, 'porte') as Record<NonNullable<Pet['porte']>, number>)
     setAjustesPelagem(carregarAjustes(['curta', 'media', 'longa'], regrasDoServico, 'pelagem') as Record<NonNullable<Pet['pelagem']>, number>)
     setAjustesTemperamento(carregarAjustes(['calmo', 'moderado', 'dificil'], regrasDoServico, 'temperamento') as Record<NonNullable<Pet['temperamento']>, number>)
-    setAtivo(servico.ativo); setAgendamentoCliente(servico.agendamentoCliente); setAba('geral')
+    setAtivo(servico.ativo); setAgendamentoCliente(servico.agendamentoCliente); setAdicionalPacote(Boolean(servico.exigeCreditoDeServicoId)); setBaseCreditoId(servico.exigeCreditoDeServicoId ?? ''); setAba('geral')
     setEspecies(agenda.servicoEspecies.filter((item) => item.servicoId === servico.id && item.ativo).map((item) => item.especie))
     setPortes(agenda.servicoPortes.filter((item) => item.servicoId === servico.id && item.ativo).map((item) => item.porte))
     setRacasBloqueadas(agenda.servicoRacasBloqueadas.filter((item) => item.servicoId === servico.id && item.ativo).map((item) => item.racaId))
@@ -115,6 +118,8 @@ export default function Servicos() {
   async function salvar(evento: FormEvent) {
     evento.preventDefault()
     if (!nome.trim() || especies.length === 0 || portes.length === 0) return alert('Informe o nome e selecione ao menos uma espécie e um porte.')
+    const erroAdicional = validarAdicionalDePacote({ servicoId, adicional: adicionalPacote, baseId: baseCreditoId, catalogo: agenda.servicos })
+    if (erroAdicional) { setAba('geral'); return alert(erroAdicional) }
     if (modoExecucao === 'acoplado') {
       if (!servicoId) return alert('Salve o serviço e configure sua contribuição operacional antes de ativar o acoplamento.')
       if (!servicoBaseId || !etapaAlvoId) return alert('Selecione o serviço base e a etapa onde este serviço será executado.')
@@ -122,7 +127,7 @@ export default function Servicos() {
       if (!dependencias.includes(servicoBaseId)) return alert('O serviço base também precisa estar selecionado como dependência obrigatória.')
     }
     try {
-      const id = await salvarServico({ nome: nome.trim(), descricao: descricao.trim(), precoBase: centavosParaDecimal(precoBaseCentavos), ativo, agendamentoCliente }, servicoId ?? undefined)
+      const id = await salvarServico({ nome: nome.trim(), descricao: descricao.trim(), precoBase: centavosParaDecimal(precoBaseCentavos), ativo, agendamentoCliente, exigeCreditoDeServicoId: adicionalPacote ? baseCreditoId : null }, servicoId ?? undefined)
       const acoplamentoAtual = agenda.servicoAcoplamentos.find((item) => item.servicoId === id && item.ativo)
       if (modoExecucao === 'proprio' || acoplamentoAtual?.etapaAlvoId !== etapaAlvoId) await salvarAcoplamentoServico(id, null)
       await salvarElegibilidadeServico(id, { especies, portes, racasBloqueadas, dependencias, funcionarios })
@@ -218,7 +223,7 @@ export default function Servicos() {
     <div className="servicos-lista">{agenda.servicos.map((servico) => {
       const duracao = agenda.servicoEtapas.filter((item) => item.servicoId === servico.id && item.ativo).reduce((total, item) => total + item.duracaoMinutos, 0)
       return <article className="servico-card" key={servico.id} role="button" tabIndex={0} onClick={() => editarServico(servico)} onKeyDown={(evento) => { if (evento.key === 'Enter' || evento.key === ' ') { evento.preventDefault(); editarServico(servico) } }}>
-        <div><strong>{servico.nome}</strong><span>{precoDoServico(servico.precoBase)} · {duracao ? `${duracao} min estimados` : 'Duração a configurar'}</span></div>
+        <div><strong>{servico.nome}{rotuloAdicional(servico, agenda.servicos) && <em className="servico-etiqueta-adicional">{rotuloAdicional(servico, agenda.servicos)}</em>}</strong><span>{precoDoServico(servico.precoBase)} · {duracao ? `${duracao} min estimados` : 'Duração a configurar'}</span></div>
         <span className={servico.ativo ? 'status ativo' : 'status'}>{servico.ativo ? 'Ativo' : 'Inativo'}</span>
       </article>
     })}</div>
@@ -227,7 +232,7 @@ export default function Servicos() {
       <form onSubmit={salvar} className="servico-form abas-servico">
         <nav className="servico-tabs" aria-label="Configuração do serviço">{([['geral', 'Geral'], ['preco', 'Precificação'], ['regras', 'Regras'], ['operacao', 'Operação']] as [Aba, string][]).map(([id, rotulo]) => <button type="button" key={id} className={aba === id ? 'ativa' : ''} onClick={() => setAba(id)}>{rotulo}</button>)}</nav>
         <div className="aba-servico-conteudo">
-          {aba === 'geral' && <Geral nome={nome} setNome={setNome} descricao={descricao} setDescricao={setDescricao} ativo={ativo} setAtivo={setAtivo} agendamento={agendamentoCliente} setAgendamento={setAgendamentoCliente} />}
+          {aba === 'geral' && <Geral nome={nome} setNome={setNome} descricao={descricao} setDescricao={setDescricao} ativo={ativo} setAtivo={setAtivo} agendamento={agendamentoCliente} setAgendamento={setAgendamentoCliente} adicional={adicionalPacote} setAdicional={(v) => { setAdicionalPacote(v); if (!v) setBaseCreditoId('') }} baseId={baseCreditoId} setBaseId={setBaseCreditoId} opcoesBase={opcoesServicoBase(servicoId, agenda.servicos, baseCreditoId)} />}
           {aba === 'preco' && <Precificacao precoBase={precoBaseCentavos} setPrecoBase={setPrecoBaseCentavos} ajustesPorte={ajustesPorte} setAjustesPorte={setAjustesPorte} ajustesPelagem={ajustesPelagem} setAjustesPelagem={setAjustesPelagem} ajustesTemperamento={ajustesTemperamento} setAjustesTemperamento={setAjustesTemperamento} regrasRaca={regrasRacaPreco} racas={racas} adicionandoRaca={adicionandoRacaPreco} setAdicionandoRaca={setAdicionandoRacaPreco} racaId={precoRacaId} setRacaId={setPrecoRacaId} buscaRaca={precoRacaBusca} setBuscaRaca={setPrecoRacaBusca} racaCentavos={precoRacaCentavos} setRacaCentavos={setPrecoRacaCentavos} salvarRaca={gravarPrecoRaca} removerRaca={removerPrecoRaca} regrasPeso={regrasPesoPreco} adicionandoPeso={adicionandoPeso} setAdicionandoPeso={setAdicionandoPeso} pesoMin={pesoMin} setPesoMin={setPesoMin} pesoMax={pesoMax} setPesoMax={setPesoMax} pesoCentavos={pesoCentavos} setPesoCentavos={setPesoCentavos} salvarPeso={gravarPrecoPeso} removerPeso={removerPrecoRaca} servicoSalvo={Boolean(servicoId)} />}
           {aba === 'regras' && <div className="aba-bloco"><Titulo titulo="Para quais pets este serviço está disponível?" texto="Escolha o público atendido e cadastre somente as exceções." /><h3>Espécies</h3><div className="chips"><Chip texto="Cães" marcado={especies.includes('cao')} alterar={() => alternar('cao', especies, setEspecies)} /><Chip texto="Gatos" marcado={especies.includes('gato')} alterar={() => alternar('gato', especies, setEspecies)} /></div><h3>Portes</h3><div className="chips">{todosPortes.map((item) => <Chip key={item} texto={nomesPorte[item]} marcado={portes.includes(item)} alterar={() => alternar(item, portes, setPortes)} />)}</div>
             <h3>Exceto estas raças</h3><Campo titulo="Buscar raça"><Input value={buscaRaca} placeholder="Digite para pesquisar" onChange={(e) => setBuscaRaca(e.target.value)} />{racasEncontradas.length > 0 && <ResultadosRaca racas={racasEncontradas} selecionar={(raca) => { setRacasBloqueadas([...racasBloqueadas, raca.id]); setBuscaRaca('') }} />}</Campo><div className="chips">{racasBloqueadas.map((id) => { const raca = racas.find((item) => item.id === id); return raca && <button type="button" className="chip-removivel" key={id} onClick={() => setRacasBloqueadas(racasBloqueadas.filter((item) => item !== id))}>{raca.nome} ×</button> })}</div>
@@ -244,7 +249,7 @@ export default function Servicos() {
   </div>
 }
 
-function Geral(props: { nome: string; setNome: (v: string) => void; descricao: string; setDescricao: (v: string) => void; ativo: boolean; setAtivo: (v: boolean) => void; agendamento: boolean; setAgendamento: (v: boolean) => void }) { return <div className="aba-bloco"><Titulo titulo="Informações gerais" texto="Dados principais e visibilidade do serviço." /><Campo titulo="Nome"><Input value={props.nome} onChange={(e) => props.setNome(e.target.value)} /></Campo><Campo titulo="Descrição"><Input value={props.descricao} onChange={(e) => props.setDescricao(e.target.value)} /></Campo><div className="switch-lista"><Switch texto="Serviço ativo" apoio="Determina se o serviço pode ser utilizado no sistema." marcado={props.ativo} alterar={props.setAtivo} /><Switch texto="Disponível para autoagendamento" apoio="Determina se o cliente poderá selecionar este serviço no futuro autoagendamento." marcado={props.agendamento} alterar={props.setAgendamento} /></div></div> }
+function Geral(props: { nome: string; setNome: (v: string) => void; descricao: string; setDescricao: (v: string) => void; ativo: boolean; setAtivo: (v: boolean) => void; agendamento: boolean; setAgendamento: (v: boolean) => void; adicional: boolean; setAdicional: (v: boolean) => void; baseId: string; setBaseId: (v: string) => void; opcoesBase: { id: string; nome: string }[] }) { return <div className="aba-bloco"><Titulo titulo="Informações gerais" texto="Dados principais e visibilidade do serviço." /><Campo titulo="Nome"><Input value={props.nome} onChange={(e) => props.setNome(e.target.value)} /></Campo><Campo titulo="Descrição"><Input value={props.descricao} onChange={(e) => props.setDescricao(e.target.value)} /></Campo><div className="switch-lista"><Switch texto="Serviço ativo" apoio="Determina se o serviço pode ser utilizado no sistema." marcado={props.ativo} alterar={props.setAtivo} /><Switch texto="Disponível para autoagendamento" apoio="Determina se o cliente poderá selecionar este serviço no futuro autoagendamento." marcado={props.agendamento} alterar={props.setAgendamento} /><Switch texto="Este serviço é adicional de pacote?" apoio="Só aparece no Novo agendamento quando o crédito do serviço base está marcado. O preço base é o valor cobrado." marcado={props.adicional} alterar={props.setAdicional} /></div>{props.adicional && <Campo titulo="Serviço base do adicional"><Select value={props.baseId} onChange={(e) => props.setBaseId(e.target.value)} options={[{ value: '', label: 'Selecione' }, ...props.opcoesBase.map((item) => ({ value: item.id, label: item.nome }))]} /></Campo>}</div> }
 
 function Precificacao(props: {
   precoBase: number; setPrecoBase: (v: number) => void
