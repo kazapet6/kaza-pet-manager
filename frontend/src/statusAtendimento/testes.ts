@@ -131,4 +131,39 @@ for (const [codigo, permissao, senhaValida, autorizado] of [
   })
 }
 
+await teste('SA73', 'pulo aceita dia e horário escolhidos e rejeita valores inválidos', () => {
+  const base = { atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_banho', motivo: 'teste' }
+  const ok = lerAlterarStatusIntent({ ...base, dataEscolhida: '2027-01-22', horarioEscolhido: '10:00' })
+  assert.deepEqual(ok && 'dataEscolhida' in ok && [ok.dataEscolhida, ok.horarioEscolhido], ['2027-01-22', '10:00'])
+  for (const ruim of [{ dataEscolhida: '2027-02-30', horarioEscolhido: '10:00' }, { dataEscolhida: '22/01/2027', horarioEscolhido: '10:00' }, { dataEscolhida: '2027-01-22', horarioEscolhido: '25:00' }, { horarioEscolhido: '10:00' }])
+    assert.equal(lerAlterarStatusIntent({ ...base, ...ruim }), null)
+})
+await teste('SA74', 'prévia do pulo exige início esperado e ignora campos extras', () => {
+  const previa = lerAlterarStatusIntent({ atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_previa', inicioOperacionalEsperado: '2027-01-12T16:30:00Z', dataEscolhida: '2027-01-22', senha: 'x' })
+  assert.deepEqual(previa, { atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_previa', inicioOperacionalEsperado: '2027-01-12T16:30:00Z', dataEscolhida: '2027-01-22' })
+  assert.equal(lerAlterarStatusIntent({ atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_previa' }), null)
+})
+await teste('SA75', 'prévia do pulo passa pelo handler sem gravar e sem pedir senha', async () => {
+  let previas = 0
+  const handler = criarHandlerStatus({
+    validarToken: async () => ({ id: 'u', app_metadata: { role: 'internal', creditos_admin: true } }),
+    alterar: async () => { throw new Error('Prévia não altera status.') },
+    pular: async () => { throw new Error('Prévia não pula.') },
+    previaPulo: async (_i, _u, podeAutorizar) => { previas++; assert.equal(podeAutorizar, true); return { status: 'previa', dias: ['2027-01-18', '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24'], horarios: ['10:00'], dataEscolhida: null, horarioEscolhido: null, alvos: [], cicloTermina: null, pulosUsados: 0, limitePulos: 2, exigeAdmin: false, conflito: null } },
+  }, new Set(['http://localhost:5173']))
+  const resposta = await handler(requisicao({ atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_previa', inicioOperacionalEsperado: '2027-01-12T16:30:00Z' }))
+  assert.equal((await resposta.json()).status, 'previa')
+  assert.equal(previas, 1)
+})
+await teste('SA76', 'sem a prévia no servidor o handler recusa com 400 e a tela volta ao pulo antigo', async () => {
+  const handler = criarHandlerStatus({ validarToken: async () => ({ id: 'u', app_metadata: { role: 'internal' } }), alterar: async () => { throw new Error('x') } }, new Set(['http://localhost:5173']))
+  const resposta = await handler(requisicao({ atendimentoId: 'a', statusEsperado: 'agendado', acao: 'pular_previa', inicioOperacionalEsperado: '2027-01-12T16:30:00Z' }))
+  assert.equal(resposta.status, 400)
+  assert.ok(agenda.includes("setTela({ estado: 'legado' })") && cliente.includes('previaPuloBanho'))
+})
+await teste('SA77', 'pulo com dia escolhido chega ao fluxo novo e o antigo continua para quem não escolhe', () => {
+  const index = fs.readFileSync(new URL('../../../supabase/functions/alterar-status-atendimento/index.ts', import.meta.url), 'utf8')
+  assert.ok(index.includes('intencao.dataEscolhida') && index.includes('pularDiaEscolhido') && index.includes('pularCicloComMotor'))
+})
+
 console.log(`${aprovados} testes de Status aprovados.`)

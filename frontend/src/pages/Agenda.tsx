@@ -10,7 +10,8 @@ import Button from '../components/ui/Button.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import { carregarAgendaDiaria } from '../data/agendaDiaria.ts'
 import { supabase } from '../lib/supabase.ts'
-import { alterarStatusAtendimento } from '../statusAtendimento/clienteSupabase.ts'
+import { alterarStatusAtendimento, previaPuloBanho } from '../statusAtendimento/clienteSupabase.ts'
+import { diaDaSemana, formatarDiaMes, textoPreviaPulo } from '../remarcacao/puloDiaEscolhido.ts'
 import ObservacoesAtendimentoModal from '../observacoesAtendimento/ObservacoesAtendimentoModal.tsx'
 import EditarFormaPrevista from '../conclusaoAtendimento/EditarFormaPrevista.tsx'
 import FinanceiroPacotePainel from '../agenda/FinanceiroPacotePainel.tsx'
@@ -19,7 +20,7 @@ import { podeAbrirConclusao } from '../conclusaoAtendimento/contrato.ts'
 import { executarDadosConclusao } from '../conclusaoAtendimento/clienteSupabase.ts'
 import { FORMAS_PAGAMENTO, dataEfetivaValida, hojeFinanceiro, type FormaPagamento } from '../conclusaoAtendimento/contrato.ts'
 import { financeiroDaResposta, textoFinanceiro } from '../agenda/financeiroAtendimento.ts'
-import { statusAtendimento, type AcaoExcepcionalAtendimento, type AlterarStatusIntent, type AlterarStatusResposta, type StatusOperacionalEditavel } from '../statusAtendimento/contrato.ts'
+import { statusAtendimento, type AcaoExcepcionalAtendimento, type AlterarStatusIntent, type AlterarStatusResposta, type PreviaPulo, type StatusOperacionalEditavel } from '../statusAtendimento/contrato.ts'
 import { opcoesStatusOperacional, podeEditarStatus, podeExecutarAcaoExcepcional, rotuloStatusAtendimento } from '../statusAtendimento/politica.ts'
 import { ROTULOS_PROCEDIMENTOS } from '../../../supabase/functions/_shared/motor/procedimentos.ts'
 import type {
@@ -156,10 +157,11 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
     }
   }
 
-  async function pularBanho(atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string) {
+  async function pularBanho(atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string, escolha?: EscolhaPulo) {
     if (!statusAtendimento(atendimento.status)) throw new Error('Status desconhecido.')
     const resposta = await alterarStatusAtendimento({
       atendimentoId: atendimento.id, statusEsperado: atendimento.status, acao: 'pular_banho', motivo, senha, inicioOperacionalEsperado: atendimento.inicio,
+      ...(escolha ? { dataEscolhida: escolha.dataEscolhida, horarioEscolhido: escolha.horarioEscolhido } : {}),
     })
     if (resposta.status !== 'atualizado') throw Object.assign(new Error(resposta.mensagem), { codigo: resposta.codigo })
     setSucesso(null); setAviso(null)
@@ -167,7 +169,7 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
     if (resposta.reutilizado) {
       setAviso(atualizada ? 'Este banho já foi reprogramado. A agenda foi atualizada; nenhum novo pulo foi realizado.' : 'Este banho já foi reprogramado. Nenhum novo pulo foi realizado. Atualize a agenda.')
     } else if (atualizada) {
-      setSucesso('Banho pulado. O ciclo foi reprogramado automaticamente, sem gerar créditos livres.')
+      setSucesso(escolha ? `Banho pulado para ${formatarDiaMes(escolha.dataEscolhida)} às ${escolha.horarioEscolhido}. O ciclo foi reprogramado, sem gerar créditos livres.` : 'Banho pulado. O ciclo foi reprogramado automaticamente, sem gerar créditos livres.')
     } else {
       setAviso('Banho pulado, mas não foi possível atualizar a agenda. Recarregue antes de continuar.')
     }
@@ -188,7 +190,7 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
   </section>
 }
 
-function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, remarcar, concluir, verContrato, notificar, atualizarFinanceiro }: { atendimento: AgendaDiariaAtendimento | null; timezone: string; fechar: () => void; executarAcao: (atendimento: AgendaDiariaAtendimento, alteracao: StatusOperacionalEditavel | AcaoExcepcionalAtendimento) => Promise<AlterarStatusResposta>; pularBanho: (atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string) => Promise<void>; remarcar: (atendimento: AgendaDiariaAtendimento) => void; concluir: (atendimento: AgendaDiariaAtendimento) => void; verContrato: (contratoId: string) => void; notificar: (mensagem?: string) => void; atualizarFinanceiro: (id: string, financeiro: AgendaDiariaAtendimento['financeiro']) => void }) {
+function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, remarcar, concluir, verContrato, notificar, atualizarFinanceiro }: { atendimento: AgendaDiariaAtendimento | null; timezone: string; fechar: () => void; executarAcao: (atendimento: AgendaDiariaAtendimento, alteracao: StatusOperacionalEditavel | AcaoExcepcionalAtendimento) => Promise<AlterarStatusResposta>; pularBanho: (atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string, escolha?: EscolhaPulo) => Promise<void>; remarcar: (atendimento: AgendaDiariaAtendimento) => void; concluir: (atendimento: AgendaDiariaAtendimento) => void; verContrato: (contratoId: string) => void; notificar: (mensagem?: string) => void; atualizarFinanceiro: (id: string, financeiro: AgendaDiariaAtendimento['financeiro']) => void }) {
   const [atualizando, setAtualizando] = useState(false)
   const [statusAtualizando, setStatusAtualizando] = useState<StatusOperacionalEditavel | null>(null)
   const [confirmacao, setConfirmacao] = useState<AcaoExcepcionalAtendimento | null>(null)
@@ -204,10 +206,10 @@ function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, rem
   const podePular = Boolean(atendimento?.vinculoContrato && podeRemarcar)
   const podeFalta = Boolean(status && podeExecutarAcaoExcepcional(status, 'registrar_falta'))
   const podeCancelar = Boolean(status && podeExecutarAcaoExcepcional(status, 'cancelar'))
-  async function executarPulo(motivo: string, senha?: string) {
+  async function executarPulo(motivo: string, senha?: string, escolha?: EscolhaPulo) {
     if (!atendimento || emAndamento.current) return
     emAndamento.current = true; setAtualizando(true); setMensagem(null)
-    try { await pularBanho(atendimento, motivo, senha) }
+    try { await pularBanho(atendimento, motivo, senha, escolha) }
     finally { emAndamento.current = false; setAtualizando(false) }
   }
   async function alterar(novoStatus: string) {
@@ -269,7 +271,7 @@ function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, rem
       </div>
       {atendimento.vinculoContrato && status && podeEditarStatus(status) && status !== 'concluido' && <FinanceiroPacotePainel key={atendimento.id} atendimentoId={atendimento.id} />}
       <section className="agenda-acoes-painel" aria-label="Ações do atendimento">
-        {puloAberto && podePular ? <PuloBanho key={atendimento.id} executar={executarPulo} voltar={() => setPuloAberto(false)} />
+        {puloAberto && podePular ? <PuloBanho key={atendimento.id} executar={executarPulo} previa={(data, horario) => previaPuloBanho({ atendimentoId: atendimento.id, statusEsperado: atendimento.status as 'agendado' | 'confirmado', acao: 'pular_previa', inicioOperacionalEsperado: atendimento.inicio, ...(data ? { dataEscolhida: data } : {}), ...(data && horario ? { horarioEscolhido: horario } : {}) })} voltar={() => setPuloAberto(false)} />
           : confirmacao ? <div className="agenda-acao-confirmar" role="group" aria-labelledby="agenda-confirmacao-titulo">
             <div className="agenda-acao-cabecalho">
               <span className="agenda-acao-icone agenda-acao-icone--perigo"><IconeAcao nome={confirmacao === 'cancelar' ? 'cancelar' : 'falta'} /></span>
@@ -379,21 +381,61 @@ function AcaoModal({ children, variante, icone, type = 'button', disabled, onCli
   return <button type={type} className={`agenda-operacao-btn${variante ? ' agenda-operacao-btn--' + variante : ''}`} disabled={disabled} onClick={onClick}>{icone && <IconeAcao nome={icone}/>} {children}</button>
 }
 
-function PuloBanho({ executar, voltar }: { executar(motivo: string, senha?: string): Promise<void>; voltar(): void }) {
+type EscolhaPulo = { dataEscolhida: string; horarioEscolhido: string }
+const NOMES_DIA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+type PreviaTela = { estado: 'carregando' } | { estado: 'legado' } | { estado: 'pronta'; dados: PreviaPulo }
+
+// Pulo de banho com dia e horário escolhidos. Se o servidor ainda não conhece a prévia
+// (função nova ausente ou borda antiga), a tela cai no pulo anterior, sem seletor, para não parar o fluxo.
+function PuloBanho({ executar, previa, voltar }: { executar(motivo: string, senha?: string, escolha?: EscolhaPulo): Promise<void>; previa(data?: string, horario?: string): Promise<PreviaPulo | { status: 'invalido'; codigo: string; mensagem: string }>; voltar(): void }) {
   const [motivo, setMotivo] = useState('')
   const [senha, setSenha] = useState('')
   const [administrativo, setAdministrativo] = useState(false)
   const [exigeAdmin, setExigeAdmin] = useState(false)
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [tela, setTela] = useState<PreviaTela>({ estado: 'carregando' })
+  const [dia, setDia] = useState('')
+  const [horario, setHorario] = useState('')
+  const [consultando, setConsultando] = useState(false)
+  const [avisoPrevia, setAvisoPrevia] = useState('')
   const enviando = useRef(false)
+  const consulta = useRef(0)
+
+  async function consultar(data?: string, hora?: string) {
+    const numero = ++consulta.current
+    setConsultando(true); setAvisoPrevia('')
+    try {
+      const resposta = await previa(data, hora)
+      if (numero !== consulta.current) return
+      if (resposta.status === 'invalido') {
+        if (!data) { setTela({ estado: 'legado' }); return }
+        setAvisoPrevia(resposta.mensagem); return
+      }
+      setTela({ estado: 'pronta', dados: resposta })
+      if (resposta.exigeAdmin) setExigeAdmin(true)
+    } catch {
+      if (numero !== consulta.current) return
+      if (!data) setTela({ estado: 'legado' }); else setAvisoPrevia('Não foi possível consultar os horários. Tente novamente.')
+    } finally { if (numero === consulta.current) setConsultando(false) }
+  }
+  useEffect(() => { void consultar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dados = tela.estado === 'pronta' ? tela.dados : null
+  const novo = tela.estado === 'pronta'
+  const horarioLivre = Boolean(dados && horario && dados.horarios.includes(horario))
+  const pronto = !novo || Boolean(dia && horarioLivre && dados && dados.horarioEscolhido === horario && !dados.conflito)
+  const bloqueadoPorLimite = Boolean(dados && dados.exigeAdmin && !administrativo)
+
+  function escolherDia(valor: string) { setDia(valor); setHorario(''); setErro(''); if (valor) void consultar(valor); else void consultar() }
+  function escolherHorario(valor: string) { setHorario(valor); setErro(''); if (valor) void consultar(dia, valor) }
 
   async function confirmar() {
-    if (enviando.current || !motivo.trim() || (exigeAdmin && !administrativo) || (administrativo && !senha)) return
+    if (enviando.current || !motivo.trim() || (exigeAdmin && !administrativo) || (administrativo && !senha) || !pronto) return
     enviando.current = true
     setOcupado(true)
     setErro('')
-    try { await executar(motivo, administrativo ? senha : undefined) }
+    try { await executar(motivo, administrativo ? senha : undefined, novo ? { dataEscolhida: dia, horarioEscolhido: horario } : undefined) }
     catch (error) {
       const codigo = typeof error === 'object' && error !== null && 'codigo' in error ? error.codigo : null
       if (codigo === 'PULO_EXIGE_ADMIN' || codigo === 'AUTORIZACAO_PULO_INVALIDA') setExigeAdmin(true)
@@ -401,19 +443,40 @@ function PuloBanho({ executar, voltar }: { executar(motivo: string, senha?: stri
     }
     finally { setSenha(''); enviando.current = false; setOcupado(false) }
   }
+  const previaTexto = dados && dados.horarioEscolhido && dados.dataEscolhida && dados.cicloTermina && !dados.conflito
+    ? textoPreviaPulo({ dataEscolhida: dados.dataEscolhida, horario: dados.horarioEscolhido, proximas: dados.alvos.filter((a) => !a.escolhido).map((a) => a.dataNova), cicloTermina: dados.cicloTermina, pulosUsados: dados.pulosUsados })
+    : ''
   return <form className="agenda-pulo-form" onSubmit={(evento) => { evento.preventDefault(); void confirmar() }} aria-labelledby="agenda-pulo-titulo">
     <div className="agenda-acao-cabecalho">
       <span className="agenda-acao-icone"><IconeAcao nome="pular" /></span>
-      <div><h4 id="agenda-pulo-titulo">Pular banho e reprogramar o ciclo</h4><p>O banho será transferido para o dia fixo da próxima semana, e os atendimentos seguintes serão recalculados.</p></div>
+      <div><h4 id="agenda-pulo-titulo">Pular banho e reprogramar o ciclo</h4><p>{novo ? 'Escolha o dia e o horário deste banho na semana seguinte. Os próximos mantêm o dia e o horário fixos da rotina.' : 'O banho será transferido para o dia fixo da próxima semana, e os atendimentos seguintes serão recalculados.'}</p></div>
     </div>
     <div className="agenda-pulo-regra"><strong>Nenhum crédito será liberado.</strong> Todos os serviços contratados serão mantidos. A partir do terceiro pulo, é necessária autorização administrativa.</div>
+    {tela.estado === 'carregando' && <p className="agenda-pulo-aviso" role="status">Consultando os dias e horários disponíveis...</p>}
+    {dados && <div className="agenda-pulo-escolha">
+      <label className="agenda-pulo-campo">Dia do banho
+        <select value={dia} disabled={ocupado} onChange={(evento) => escolherDia(evento.target.value)} required>
+          <option value="">Escolha um dia</option>
+          {dados.dias.map((d) => <option key={d} value={d}>{NOMES_DIA[diaDaSemana(d)]} {formatarDiaMes(d)}</option>)}
+        </select></label>
+      <label className="agenda-pulo-campo">Horário
+        <select value={horario} disabled={ocupado || !dia || consultando || dados.horarios.length === 0} onChange={(evento) => escolherHorario(evento.target.value)} required>
+          <option value="">{!dia ? 'Escolha o dia primeiro' : consultando ? 'Consultando...' : dados.horarios.length ? 'Escolha um horário' : 'Sem horário livre neste dia'}</option>
+          {dados.horarios.map((h) => <option key={h} value={h}>{h}</option>)}
+        </select></label>
+    </div>}
+    {dados && dia && !consultando && dados.horarios.length === 0 && <p className="agenda-acao-feedback" role="alert">Não há horário livre em {formatarDiaMes(dia)}. Escolha outro dia. Nada foi alterado.</p>}
+    {dados?.conflito && <p className="agenda-acao-feedback" role="alert">{dados.conflito.mensagem}</p>}
+    {dados && dados.exigeAdmin && <p className="agenda-pulo-aviso" role="status">Este ciclo já usou {dados.limitePulos} pulos. Para pular de novo, autorize como administrador.</p>}
+    {avisoPrevia && <p className="agenda-acao-feedback" role="alert">{avisoPrevia}</p>}
+    {previaTexto && <p className="agenda-pulo-previa" role="status">{previaTexto}</p>}
     <label className="agenda-pulo-campo">Motivo do pulo<input value={motivo} maxLength={500} placeholder="Ex.: cliente não poderá comparecer nesta semana" disabled={ocupado} onChange={(evento) => setMotivo(evento.target.value)} required /></label>
     {exigeAdmin && <><label className="agenda-pulo-admin"><input type="checkbox" checked={administrativo} disabled={ocupado} onChange={(evento) => { setAdministrativo(evento.target.checked); setSenha('') }} /><span>Autorizar como administrador<small>Confirme com sua senha administrativa para continuar.</small></span></label>
       {administrativo && <label className="agenda-pulo-campo">Senha administrativa<input type="password" autoComplete="current-password" value={senha} disabled={ocupado} onChange={(evento) => setSenha(evento.target.value)} required /></label>}</>}
     {erro && <p className="agenda-acao-feedback" role="alert">{erro}</p>}
     <div className="agenda-acao-confirmacao-botoes">
       <AcaoModal disabled={ocupado} onClick={() => { setSenha(''); voltar() }}>Voltar</AcaoModal>
-      <AcaoModal type="submit" variante="especial-forte" disabled={ocupado || !motivo.trim() || (exigeAdmin && !administrativo) || (administrativo && !senha)}>{ocupado ? <><i className="agenda-status-spinner" aria-hidden="true" />Reprogramando...</> : 'Confirmar pulo'}</AcaoModal>
+      <AcaoModal type="submit" variante="especial-forte" disabled={ocupado || tela.estado === 'carregando' || !pronto || bloqueadoPorLimite || !motivo.trim() || (exigeAdmin && !administrativo) || (administrativo && !senha)}>{ocupado ? <><i className="agenda-status-spinner" aria-hidden="true" />Reprogramando...</> : 'Confirmar pulo'}</AcaoModal>
     </div>
   </form>
 }

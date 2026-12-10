@@ -3,6 +3,7 @@ import { criarOrigensPermitidas } from '../_shared/cors.ts'
 import { criarHandlerStatus, criarValidadorTokenStatus } from './handler.ts'
 import { alterarStatusComBackendConfiavel } from './servico.ts'
 import { pularCicloComMotor } from './pulo-ciclo.ts'
+import { previaPuloDiaEscolhido, pularDiaEscolhido } from './pulo-dia-escolhido.ts'
 import { criarAssinadorRenovacao } from '../renovar-contrato/assinatura.ts'
 import { renovarAutomaticamente } from '../renovar-contrato/servico.ts'
 
@@ -27,7 +28,11 @@ Deno.serve(criarHandlerStatus({
     await verificacao.auth.signOut({ scope: 'local' })
     return autorizado
   },
-  pular: (intencao, usuarioId, autorizado) => pularCicloComMotor(intencao, usuarioId, autorizado, admin),
+  // Com dia e horário escolhidos usa o fluxo novo; sem eles, mantém o pulo anterior.
+  pular: (intencao, usuarioId, autorizado) => intencao.dataEscolhida
+    ? pularDiaEscolhido(intencao, usuarioId, autorizado, admin)
+    : pularCicloComMotor(intencao, usuarioId, autorizado, admin),
+  previaPulo: (intencao, usuarioId, podeAutorizar) => previaPuloDiaEscolhido(intencao, usuarioId, podeAutorizar, admin),
   alterar: (intencao, usuarioId) => alterarStatusComBackendConfiavel(
     intencao, usuarioId, admin, cicloId => renovarAutomaticamente(cicloId, usuarioId, admin, assinador),
   ),

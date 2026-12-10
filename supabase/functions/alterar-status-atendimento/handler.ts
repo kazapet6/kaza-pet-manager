@@ -1,4 +1,4 @@
-import { lerAlterarStatusIntent, type AlterarStatusIntent, type AlterarStatusResposta } from '../_shared/status-atendimento.ts'
+import { lerAlterarStatusIntent, type AlterarStatusIntent, type AlterarStatusResposta, type PreviaPuloResposta } from '../_shared/status-atendimento.ts'
 
 type Usuario = { id: string; email?: string; app_metadata?: Record<string, unknown> }
 export type DependenciasStatus = {
@@ -6,6 +6,7 @@ export type DependenciasStatus = {
   alterar(intencao: AlterarStatusIntent, usuarioId: string): Promise<AlterarStatusResposta>
   autorizarPulo?(usuario: Usuario, senha: string): Promise<boolean>
   pular?(intencao: Extract<AlterarStatusIntent, { acao: 'pular_banho' }>, usuarioId: string, autorizado: boolean): Promise<AlterarStatusResposta>
+  previaPulo?(intencao: Extract<AlterarStatusIntent, { acao: 'pular_previa' }>, usuarioId: string, podeAutorizar: boolean): Promise<PreviaPuloResposta>
 }
 type ClienteAuth = { auth: { getUser(token: string): Promise<{ data: { user: Usuario | null }; error: unknown }> } }
 
@@ -27,6 +28,10 @@ export function criarHandlerStatus(dependencias: DependenciasStatus, origensPerm
     const intencao = lerAlterarStatusIntent(corpo)
     if (!intencao) return json(400, invalida('Intencao de status invalida.'), cors)
     try {
+      if (intencao.acao === 'pular_previa') {
+        if (!dependencias.previaPulo) return json(400, invalida('Prévia do pulo indisponível.'), cors)
+        return json(200, await dependencias.previaPulo(intencao, usuario.id, usuario.app_metadata?.creditos_admin === true), cors)
+      }
       if (intencao.acao === 'pular_banho' && dependencias.pular) {
         const { senha, ...pulo } = intencao
         const autorizado = Boolean(senha && usuario.app_metadata?.creditos_admin === true &&

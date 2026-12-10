@@ -15,6 +15,7 @@
     "test:acoes-rapidas": "node --experimental-strip-types src/agenda/testesAcoesRapidas.ts",
     "test:novo-agendamento": "node --experimental-strip-types src/agenda/testesNovoAgendamento.ts",
     "test:status-atendimento": "node --experimental-strip-types src/statusAtendimento/testes.ts",
+    "test:pulo-dia-escolhido": "node --experimental-strip-types src/remarcacao/testesPuloDiaEscolhido.ts",
     "test:remarcacao": "node --experimental-strip-types src/remarcacao/testes.ts",
     "test:observacoes": "node --experimental-strip-types src/observacoesAtendimento/testes.ts",
     "test:conclusao": "node --experimental-strip-types src/conclusaoAtendimento/testes.ts",
