@@ -1,6 +1,7 @@
 # Último banho do pacote — sem serviço fixo
 
-Branch: `feature/ultimo-banho-do-pacote` (a partir de `homologacao`). **Nada aplicado em produção ou no HML.**
+**ATUALIZADO 10/12/2026:** a regra **ULTIMO_BANHO_PACOTE está LIGADA em produção desde 09/12/2026 17:34 UTC** e a contagem só de banhos já está aplicada. (O texto abaixo, de 09/12, falava em rascunho/desligada: está superado.)
+Branch de origem: `feature/ultimo-banho-do-pacote`.
 Migration em rascunho: `supabase/candidatas/ultimo_banho_do_pacote_20261209.sql` (e `_rollback.sql`).
 Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 1463219435791929, pt_BR, janela 08:00–19:00.
 
@@ -12,7 +13,7 @@ Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 
 5. O campo "Serviço de banho" **sai da tela** para esta mensagem; vale o texto fixo "Vale para o último atendimento contratado dentro do pacote". Valor antigo salvo é ignorado. (O Resumo do uso do pacote continua com o campo.)
 6. Variáveis do texto aprovado (6): tutor, pet, pacote, banhos realizados, total, restantes. Todas vêm do resumo do ciclo. Nada inventado.
 
-## O que muda no banco (rascunho, não aplicado)
+## O que muda no banco (aplicado em produção em 09/12/2026)
 - Função nova `whatsapp_snapshot_ultimo_do_pacote(ciclo, atendimento)`: conta o ciclo inteiro.
 - 5 funções recriadas só nos trechos do último banho: `registrar_ultimo_banho_validado`, `capturar_ultimo_banho`, `admin_automacoes` (só o Resumo exige serviço), `ativar_modelo_verificado` (idem), `outbox_transicao` (conferência na hora do envio, sem serviço fixo).
 - Sem mudar tabelas, sem apagar dados, sem ativar regra. Tem guarda: só roda se as funções estiverem como na versão homologada. Tem rollback.
@@ -51,3 +52,9 @@ Modelo Meta (não alterado): `kaza_editor_ceb3745c83fe401a9f7c139ae45deb99`, ID 
 - Desfazer no HML: aplicar `ultimo_banho_do_pacote_20261209_rollback.sql`.
 - Teste de ponta a ponta no HML (passos 2 a 9): pendente.
 - **09/12/2026: aplicada em produção em 3 partes (pelo Claude), nenhuma regra de Último banho criada.**
+
+## Estado atual (10/12/2026) — contagem só de banhos
+- Em produção a regra **ULTIMO_BANHO_PACOTE está ligada** (desde 09/12/2026 17:34 UTC) e a contagem de "banhos do pacote" considera **somente** os serviços da tabela `mensageria_interna.whatsapp_servicos_banho`: Banho, Banho e tosa bebê, Banho e tosa na maquina, Banho e tosa na tesoura.
+- Os demais serviços do pacote (ex.: Tosa na tesoura como adicional) contam como **extras**.
+- **ATENÇÃO — serviço de banho novo:** inserir o id dele em `mensageria_interna.whatsapp_servicos_banho`, senão ele passa a contar como extra e o aviso de último banho pode sair errado.
+- Definição atual registrada em `supabase/recovered/production/ultimo_banho_contagem_so_banhos_20261209.sql`.
