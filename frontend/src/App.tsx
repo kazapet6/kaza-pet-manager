@@ -28,6 +28,7 @@ function App() {
   const [estadoAutenticacao, setEstadoAutenticacao] = useState<EstadoAutenticacao>('carregando')
   const [usuarioAtual, setUsuarioAtual] = useState<User | null>(null)
   const [paginaAtual, setPaginaAtual] = useState('dashboard')
+  const [agendamentoAlvo, setAgendamentoAlvo] = useState<{ id: string; data: string } | null>(null)
   const [contratoEmFocoId, setContratoEmFocoId] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -143,7 +144,7 @@ function App() {
       case 'importacao':
         return <Importacao />
       case 'agenda':
-        return <Agenda onVerContrato={(contratoId) => { setContratoEmFocoId(contratoId); setPaginaAtual('contratos') }} />
+        return <Agenda onVerContrato={(contratoId) => { setContratoEmFocoId(contratoId); setPaginaAtual('contratos') }} alvo={agendamentoAlvo} onAlvoConsumido={() => setAgendamentoAlvo(null)} />
 
       case 'mensageria':
         if (!mostrarMensageria) return <p role="alert">Mensageria indisponível para esta conta.</p>
@@ -176,7 +177,7 @@ function App() {
         return <Pacotes />
 
       case 'contratos':
-        return <Contratos contratoInicialId={contratoEmFocoId} onContratoInicialAberto={() => setContratoEmFocoId(null)} />
+        return <Contratos contratoInicialId={contratoEmFocoId} onContratoInicialAberto={() => setContratoEmFocoId(null)} onAbrirAgendamento={(id, data) => { setAgendamentoAlvo({ id, data }); setPaginaAtual('agenda') }} />
 
       case 'financeiro':
         return (

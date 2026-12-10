@@ -2461,3 +2461,6 @@ img {
 .acoes-admin-btn:disabled { background: #f6f4ee; border-color: #e4e0d3; color: #8a948c; cursor: default; }
 .acoes-admin-nota { margin: 12px 0 0; width: 100%; text-align: left; color: #5a6a5e; font-size: 13px; }
 .contrato-acoes-admin .contrato-form-acao { margin-top: 0; }
+
+.contrato-credito-card.sem-agendamento { cursor: default; padding-right: 14px; }
+.contrato-credito-card.sem-agendamento:hover { border-color: #dfe6e1; box-shadow: none; transform: none; }

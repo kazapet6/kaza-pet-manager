@@ -44,7 +44,7 @@ const moeda = new Intl.NumberFormat("pt-BR", {
   ],
   diasCurtos = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const diasDaRotina = ["aos domingos", "às segundas-feiras", "às terças-feiras", "às quartas-feiras", "às quintas-feiras", "às sextas-feiras", "aos sábados"];
-export default function Contratos({ contratoInicialId = null, onContratoInicialAberto }: { contratoInicialId?: string | null; onContratoInicialAberto?: () => void }) {
+export default function Contratos({ contratoInicialId = null, onContratoInicialAberto, onAbrirAgendamento }: { contratoInicialId?: string | null; onContratoInicialAberto?: () => void; onAbrirAgendamento?: (atendimentoId: string, data: string) => void }) {
   const agendaIntegrada = useContext(AgendaContext);
   const { clientes, pets } = useContext(SistemaContext),
     [contratos, setContratos] = useState<ContratoResumoVisual[]>([]),
@@ -216,7 +216,7 @@ export default function Contratos({ contratoInicialId = null, onContratoInicialA
         />
       )}
       {detalhe && (
-        <DetalheContrato contrato={detalhe} focarAcoes={focarAcoes} onClose={() => { setDetalhe(null); setFocarAcoes(false); }} onAtualizar={async () => { const atualizados = await carregar(); if (!atualizados) throw new Error("N?o foi poss?vel atualizar o contrato."); const atual = atualizados.find(x => x.id === detalhe.id); if (atual) setDetalhe(atual); await agendaIntegrada.recarregarAgenda?.(); }} />
+        <DetalheContrato contrato={detalhe} focarAcoes={focarAcoes} onAbrirAgendamento={onAbrirAgendamento} onClose={() => { setDetalhe(null); setFocarAcoes(false); }} onAtualizar={async () => { const atualizados = await carregar(); if (!atualizados) throw new Error("N?o foi poss?vel atualizar o contrato."); const atual = atualizados.find(x => x.id === detalhe.id); if (atual) setDetalhe(atual); await agendaIntegrada.recarregarAgenda?.(); }} />
       )}
     </div>
   );

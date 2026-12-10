@@ -27,7 +27,7 @@ import type {
   AgendaDiariaResultado,
 } from '../types/AgendaDiaria.ts'
 
-export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: string) => void }) {
+export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: { onVerContrato: (contratoId: string) => void; alvo?: { id: string; data: string } | null; onAlvoConsumido?: () => void }) {
   const [data, setData] = useState('')
   const [visao, setVisao] = useState<'cards' | 'grade'>('cards')
   const [agenda, setAgenda] = useState<AgendaDiariaResultado | null>(null)
@@ -45,6 +45,8 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
   const [acaoRapidaAtualizandoId, setAcaoRapidaAtualizandoId] = useState<string | null>(null)
   const [agora, setAgora] = useState(() => new Date())
   const requisicao = useRef(0)
+  const ultimaAgenda = useRef<AgendaDiariaResultado | null>(null)
+  const alvoTratado = useRef('')
   const acaoRapidaEmAndamento = useRef<string | null>(null)
 
   const carregar = useCallback(async (dataDesejada?: string) => {
@@ -53,7 +55,7 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
     try {
       const [resultado, expediente] = await Promise.all([carregarAgendaDiaria(supabase, dataDesejada), carregarBlocosEstabelecimento()])
       if (atual !== requisicao.current) return
-      setBlocos(expediente); setAgenda(resultado); setData(resultado.dataOperacional)
+      setBlocos(expediente); setAgenda(resultado); setData(resultado.dataOperacional); ultimaAgenda.current = resultado
       return true
     } catch (error) {
       if (atual !== requisicao.current) return
@@ -65,6 +67,20 @@ export default function Agenda({ onVerContrato }: { onVerContrato: (contratoId: 
   }, [])
 
   useEffect(() => { void carregar() }, [carregar])
+  // Abrir um agendamento vindo de outra tela (ex.: crédito do contrato): vai para a data e abre o detalhe.
+  useEffect(() => {
+    if (!alvo || alvoTratado.current === alvo.id + alvo.data) return
+    alvoTratado.current = alvo.id + alvo.data
+    void (async () => {
+      const ok = await carregar(alvo.data)
+      onAlvoConsumido?.()
+      if (!ok || !ultimaAgenda.current) return
+      const item = encontrarAtendimento(ultimaAgenda.current, alvo.id)
+      if (!item) setAviso('Não encontramos este agendamento na Agenda desta data.')
+      else if (item.status === 'cancelado') setAviso('Este agendamento foi cancelado.')
+      else void abrirDetalhe(item)
+    })()
+  }, [alvo, carregar, onAlvoConsumido])
   useEffect(() => {
     const intervalo = window.setInterval(() => setAgora(new Date()), 60_000)
     return () => window.clearInterval(intervalo)
