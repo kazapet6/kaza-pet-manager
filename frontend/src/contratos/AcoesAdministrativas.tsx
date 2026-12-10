@@ -41,13 +41,13 @@ export default function AcoesAdministrativas({ contratoId, status, petNome, onAt
   return <section id="acoes-administrativas" className="contrato-acoes-admin" aria-label="Ações administrativas">
     <div className="contrato-titulo-secao"><h3>Ações administrativas</h3><span /></div>
     {ok && <p role="status">{ok}</p>}
-    {!acao && <div className="contrato-acoes-contextuais">
-      <Button variant="secondary" disabled={!disponiveis.pausar} onClick={() => abrir('pausar')}>Pausar</Button>
-      <Button variant="secondary" disabled={!disponiveis.retomar} onClick={() => abrir('retomar')}>Retomar</Button>
-      <Button variant="secondary" disabled={!disponiveis.cancelar} onClick={() => abrir('cancelar')}>Cancelar contrato</Button>
-      <Button variant="secondary" disabled={bloqueadoExcluir} onClick={() => abrir('excluir')}>Excluir contrato</Button>
+    {!acao && <div className="acoes-admin-grade">
+      <button type="button" className="acoes-admin-btn" disabled={!disponiveis.pausar} onClick={() => abrir('pausar')}>Pausar</button>
+      <button type="button" className="acoes-admin-btn" disabled={!disponiveis.retomar} onClick={() => abrir('retomar')}>Retomar</button>
+      <button type="button" className="acoes-admin-btn acoes-admin-cancelar" disabled={!disponiveis.cancelar} onClick={() => abrir('cancelar')}>Cancelar contrato</button>
+      <button type="button" className="acoes-admin-btn acoes-admin-excluir" disabled={bloqueadoExcluir} onClick={() => abrir('excluir')}>Excluir contrato</button>
     </div>}
-    {!acao && bloqueadoExcluir && <p className="contrato-nota">{MENSAGEM_COM_HISTORICO}</p>}
+    {!acao && bloqueadoExcluir && <p className="acoes-admin-nota">{MENSAGEM_COM_HISTORICO}</p>}
     {!acao && erro && <p role="alert">{erro}</p>}
     {acao && previa && <div className="contrato-form-acao" role="dialog" aria-label={TITULOS[acao]}>
       <h3>{TITULOS[acao]}</h3>

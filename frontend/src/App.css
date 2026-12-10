@@ -2037,7 +2037,6 @@ img {
 .contrato-card {
   display: flex;
   min-width: 0;
-  height: 256px;
   flex-direction: column;
   padding: 13px 15px 11px;
   line-height: 1.2;
@@ -2140,7 +2139,7 @@ img {
 }
 @media (max-width: 760px) {
   .contrato-lista { grid-template-columns: 1fr; }
-  .contrato-card { width: 100%; height: auto; min-height: 318px; }
+  .contrato-card { width: 100%; }
   .contrato-ciclos { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
@@ -2149,7 +2148,7 @@ img {
   .contrato-kpis > div { min-height: 70px; padding: 12px; }
   .contrato-kpis strong { font-size: 21px; }
   .contrato-filtros select { min-width: 0; width: 100%; }
-  .contrato-card { min-height: 312px; padding: 14px 13px 12px; }
+  .contrato-card { padding: 14px 13px 12px; }
   .contrato-card .contrato-person h2,
   .contrato-card .contrato-person span { max-width: 165px; }
   .contrato-card > footer { gap: 8px; }
@@ -2442,15 +2441,23 @@ img {
 }
 
 .ux-status.warning{background:#fff3d6;color:#8a5a00}
-.contrato-acoes-admin{margin-top:18px;padding-top:12px;border-top:1px solid #e3e7e4}
-.contrato-acoes-contextuais{display:flex;flex-wrap:wrap;gap:8px}
-.contrato-form-acao{display:grid;gap:10px;padding:12px;border:1px solid #d9dfdb;border-radius:10px;background:#fafbfa}
-.contrato-form-acao label{display:grid;gap:4px;font-size:13px}
-.contrato-form-acao textarea{min-height:60px}
-.contrato-form-acao > div:last-child{display:flex;gap:8px;justify-content:flex-end}
-.contrato-nota{color:#6c756f;font-size:13px}
-
-.contrato-card-renovacao { min-height: 32px; }
-.contrato-card-acoes{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border:1px solid #bcd5c3;border-radius:9px;background:#f3f9f4;color:#1f5a33;font-size:12px;font-weight:700;line-height:1;cursor:pointer}
-.contrato-card-acoes:hover{background:#e4f2e8}
-.contrato-card-acoes:focus-visible{outline:3px solid rgba(62,148,91,.3);outline-offset:2px}
+/* Card: botão Ações no cabeçalho, ao lado do selo; o card cresce com o conteúdo */
+.contrato-card { height: auto; padding-bottom: 13px; }
+.contrato-card > header { flex-wrap: wrap; }
+.contrato-card .contrato-card-topo { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
+.contrato-card .contrato-card-acoes { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #b9d0b5; border-radius: 999px; background: #eef5ec; color: #1f4d2b; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
+.contrato-card .contrato-card-acoes:hover { background: #e2eedf; }
+.contrato-card .contrato-card-acoes:focus-visible { outline: 3px solid rgba(62,148,91,.3); outline-offset: 2px; }
+@media (max-width: 600px) { .contrato-card .contrato-card-topo { width: 100%; margin-left: 0; } }
+/* Janela: seção Ações administrativas */
+.contrato-acoes-admin { margin: 18px 28px 26px; }
+.contrato-acoes-admin .contrato-titulo-secao { margin: 0 0 12px; }
+.acoes-admin-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.acoes-admin-btn { height: 44px; border: 1px solid #c9d6c6; border-radius: 12px; background: #fff; color: #173629; font-size: 14px; font-weight: 600; cursor: pointer; }
+.acoes-admin-btn:hover:not(:disabled) { background: #f4f8f3; }
+.acoes-admin-btn:focus-visible { outline: 3px solid rgba(62,148,91,.3); outline-offset: 2px; }
+.acoes-admin-btn.acoes-admin-cancelar { background: #fff8e8; border-color: #d9a441; color: #7a4b00; }
+.acoes-admin-btn.acoes-admin-excluir { border-color: #d9a09a; color: #9b2c20; }
+.acoes-admin-btn:disabled { background: #f6f4ee; border-color: #e4e0d3; color: #8a948c; cursor: default; }
+.acoes-admin-nota { margin: 12px 0 0; width: 100%; text-align: left; color: #5a6a5e; font-size: 13px; }
+.contrato-acoes-admin .contrato-form-acao { margin-top: 0; }

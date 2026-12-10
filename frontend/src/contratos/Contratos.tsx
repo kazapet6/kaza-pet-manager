@@ -261,7 +261,10 @@ function CardContrato({ contrato, onOpen, onAcoes, admin }: { contrato: Contrato
             <span title={contrato.clienteNome}>{contrato.clienteNome}</span>
           </div>
         </div>
-        <span className={`ux-status ${contrato.status === "ativo" ? "ok" : contrato.status === "pausado" ? "warning" : "muted"}`}>{rotuloStatusContrato(contrato.status)}</span>
+        <div className="contrato-card-topo">
+          <span className={`ux-status ${contrato.status === "ativo" ? "ok" : contrato.status === "pausado" ? "warning" : "muted"}`}>{rotuloStatusContrato(contrato.status)}</span>
+          {admin && <button type="button" className="contrato-card-acoes" aria-label="Ações do contrato" onClick={(e) => { e.stopPropagation(); onAcoes(); }}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>Ações</button>}
+        </div>
       </header>
       <section className="contrato-card-pacote">
         <strong title={contrato.pacoteNome}>{contrato.pacoteNome}</strong>
@@ -295,7 +298,6 @@ function CardContrato({ contrato, onOpen, onAcoes, admin }: { contrato: Contrato
       <div className="contrato-card-renovacao">
         <span aria-hidden="true">↻</span>
         {contrato.renovacaoAutomatica ? "Renovação automática" : "Renovação manual"}
-        {admin && <button type="button" className="contrato-card-acoes" onClick={(e) => { e.stopPropagation(); onAcoes(); }}><span aria-hidden="true">⚙</span> Ações</button>}
       </div>
     </article>
   );
