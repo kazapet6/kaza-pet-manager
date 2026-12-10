@@ -9,7 +9,7 @@ let n = 0
 async function t(nome: string, f: () => void | Promise<void>) { await f(); n++; console.log('✓ ' + nome) }
 const ler = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const U = (x: string) => `00000000-0000-4000-8000-${x.padStart(12, '0')}`
-const BANHO = U('b1'), TOSA = U('b2'), HIDRAT = U('b3'), CONTRATO = U('c1'), CICLO = U('c2'), OCOR = U('d1'), OCOR2 = U('d2'), FUNC = U('f1'), CHAVE = U('aa'), PET = U('e1')
+const BANHO = U('b1'), TOSA = U('b2'), HIDRAT = U('b3'), CONTRATO = U('c1'), CICLO = U('c2'), OCOR = U('d1'), OCOR2 = U('d2'), FUNC = U('f1'), CHAVE = U('aa'), PET = 'PET-000358' // id real de pet em producao e texto, nao UUID
 const catalogo: ServicoCatalogo[] = [
   { id: BANHO, nome: 'Banho', precoBase: 80, ativo: true, exigeCreditoDeServicoId: null },
   { id: TOSA, nome: 'Tosa na tesoura', precoBase: 60, ativo: true, exigeCreditoDeServicoId: BANHO },
@@ -156,7 +156,10 @@ await t('Edge: listar_pet devolve só créditos reaproveitáveis do ciclo vigent
   assert.equal(velho.adicionaisSuportados, false)
 })
 await t('contrato de entrada: adicionais inválidos/duplicados são recusados; listar_pet exige id', () => {
-  assert.equal(lerIntencao044({ operacao: 'listar_pet', petId: 'x' }), null)
+  assert.deepEqual(lerIntencao044({ operacao: 'listar_pet', petId: 'PET-000358' }), { operacao: 'listar_pet', petId: 'PET-000358' })
+  assert.deepEqual(lerIntencao044({ operacao: 'listar_pet', petId: 'pet_1.a-B' }), { operacao: 'listar_pet', petId: 'pet_1.a-B' })
+  for (const ruim of ['', ' ', 'PET 000358', 'PET-000358;drop', "PET'--", 'PET/../x', 'PET-é', 'a'.repeat(65), 123, null, undefined, {}]) assert.equal(lerIntencao044({ operacao: 'listar_pet', petId: ruim }), null, 'deveria recusar ' + String(ruim))
+  assert.equal(lerIntencao044({ operacao: 'listar_pet' }), null)
   assert.equal(lerIntencao044({ operacao: 'preparar', contratoId: CONTRATO, cicloId: CICLO, chaveIdempotencia: CHAVE, funcionarioResponsavelId: FUNC, data: '2026-12-20', horario: '09:00', motivo: 'm', adicionais: [TOSA, TOSA], creditos: [{ ocorrenciaId: OCOR, contratoItemId: U('11'), eventoLiberacaoId: U('e1'), versaoEsperada: 3 }] }), null)
 })
 
@@ -185,5 +188,10 @@ await t('migration candidata: mesma transação, trava reaplicada, rollback e na
   assert.ok(sql.includes('valor_final=case when sv.exige_credito_de_servico_id is not null then sv.preco_base'))
   assert.ok(sql.includes('suporta_adicionais_reaproveitamento_062'))
   assert.ok(ler('../../../supabase/candidatas/novo_agendamento_credito_adicional_20261210_rollback.sql').includes('executar_reaproveitamento_i1_044'))
+})
+await t('id de pet em texto (PET-000358): a resposta da Edge tambem e aceita pela tela, sem exigir UUID', () => {
+  const cli = ler('../contratos/clienteReaproveitamento.ts')
+  assert.ok(cli.includes('idTextoSeguro044(data.petId)')); assert.ok(!/uuid\(data\.petId\)/.test(cli))
+  assert.ok(!/uuid\(v\.petId\)/.test(ler('../../../supabase/functions/_shared/reaproveitamento-044.ts')))
 })
 console.log(`${n} testes ok`)

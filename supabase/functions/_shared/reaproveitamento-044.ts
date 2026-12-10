@@ -14,10 +14,12 @@ export type Resposta044 =
  | ({ status: 'recusado'; codigo: string; mensagem: string; contratoId: string; cicloId: string; chaveIdempotencia: string } & ProvaDesfecho044)
  | { status: 'transitorio' | 'desconhecido'; codigo: string; mensagem: string }
  | { status: 'invalido' | 'conflito' | 'erro'; codigo: string; mensagem: string }
+// Id de pet/cliente em producao e TEXTO (ex.: PET-000358), nao UUID.
+export function idTextoSeguro044(v: unknown): v is string { return typeof v === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(v) }
 export function lerIntencao044(v: unknown): Intencao044 | null {
  if (!objeto(v)) return null
  if (v.operacao === 'listar' && uuid(v.cicloId)) return { operacao: 'listar', cicloId: v.cicloId }
- if (v.operacao === 'listar_pet' && uuid(v.petId)) return { operacao: 'listar_pet', petId: v.petId }
+ if (v.operacao === 'listar_pet' && idTextoSeguro044(v.petId)) return { operacao: 'listar_pet', petId: v.petId }
  if ((v.operacao === 'confirmar' || v.operacao === 'reconciliar') && objeto(v.preparo) && v.preparo.versao === 1 && typeof v.preparo.conteudo === 'string' && v.preparo.conteudo.length <= 1_000_000 && typeof v.preparo.assinatura === 'string' && /^[a-f0-9]{64}$/.test(v.preparo.assinatura)) return { operacao: v.operacao, preparo: { versao: 1, conteudo: v.preparo.conteudo, assinatura: v.preparo.assinatura } }
  if (v.operacao !== 'preparar' || !uuid(v.contratoId) || !uuid(v.cicloId) || !uuid(v.chaveIdempotencia) || !uuid(v.funcionarioResponsavelId) || !Array.isArray(v.creditos) || !v.creditos.length || v.creditos.length > 20 || typeof v.motivo !== 'string' || !v.motivo.trim() || v.motivo.length > 500) return null
  if (typeof v.data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.data) || !Number.isFinite(Date.parse(v.data + 'T00:00:00Z')) || new Date(v.data + 'T00:00:00Z').toISOString().slice(0, 10) !== v.data || typeof v.horario !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.horario)) return null
