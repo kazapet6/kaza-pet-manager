@@ -38,16 +38,21 @@ export const ROTULO_FORMA: Record<(typeof FORMAS)[number], string> = { pix: 'Pix
 
 export function moeda(v: number) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
 export function dataBR(iso: string | null | undefined) { return iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '—' }
-/** "há 5 dias", "hoje" ou "vence em 3 dias" (data âncora ainda no futuro). */
+/** "há 5 dias" ou "hoje". Nunca negativo: dia no futuro não é atraso (use rotuloVence). */
 export function rotuloDias(dias: number) {
-  if (dias === 0) return 'hoje'
-  if (dias > 0) return `há ${dias} ${dias === 1 ? 'dia' : 'dias'}`
-  return `vence em ${-dias} ${dias === -1 ? 'dia' : 'dias'}`
+  if (dias <= 0) return 'hoje'
+  return `há ${dias} ${dias === 1 ? 'dia' : 'dias'}`
+}
+/** "vence hoje", "vence em 1 dia", "vence em 14 dias" (para o bloco "A vencer"). */
+export function rotuloVence(dias: number) {
+  if (dias <= 0) return 'vence hoje'
+  return `vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`
 }
 
 export type Entrada = { origem: 'pacote' | 'avulso'; id: string; dia: string; valor: number; forma: string; cliente: string | null; pet: string | null; descricao: string | null; contrato_id: string | null; atendimento_id: string | null; data_atendimento: string | null }
 export type Devedor = { origem: 'pacote' | 'avulso'; id: string; cliente: string | null; pet: string | null; descricao: string | null; saldo: number; data_ref: string; dias: number; contrato_id: string | null; atendimento_id: string | null }
-export type ResumoFinanceiro = { entrou: number; pacotes: number; avulsos: number; devendo: number; quantidadeDevedores: number; porForma: Record<string, number>; entradas: Entrada[]; devedores: Devedor[] }
+export type AVencer = { origem: 'pacote'; id: string; cliente: string | null; pet: string | null; descricao: string | null; valor: number; data_vencimento: string; dias_para_vencer: number; contrato_id: string | null }
+export type ResumoFinanceiro = { entrou: number; pacotes: number; avulsos: number; devendo: number; quantidadeDevedores: number; aVencerTotal: number; quantidadeAVencer: number; aVencer: AVencer[]; porForma: Record<string, number>; entradas: Entrada[]; devedores: Devedor[] }
 
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null
 /** Valida a resposta do servidor; qualquer coisa fora do formato vira null (a tela mostra erro, nunca zero). */
@@ -55,15 +60,17 @@ export function lerResumoFinanceiro(d: unknown): ResumoFinanceiro | null {
   if (!d || typeof d !== 'object') return null
   const o = d as Record<string, unknown>
   if (o.status !== 'ok') return null
-  const campos = ['entrou', 'pacotes', 'avulsos', 'devendo', 'quantidadeDevedores'].map(k => num(o[k]))
-  if (campos.some(v => v === null) || !Array.isArray(o.entradas) || !Array.isArray(o.devedores) || !o.porForma || typeof o.porForma !== 'object') return null
+  const campos = ['entrou', 'pacotes', 'avulsos', 'devendo', 'quantidadeDevedores', 'aVencerTotal', 'quantidadeAVencer'].map(k => num(o[k]))
+  if (campos.some(v => v === null) || !Array.isArray(o.entradas) || !Array.isArray(o.devedores) || !Array.isArray(o.aVencer) || !o.porForma || typeof o.porForma !== 'object') return null
   const porForma: Record<string, number> = {}
   for (const [k, v] of Object.entries(o.porForma as Record<string, unknown>)) { const n = num(v); if (n === null) return null; porForma[k] = n }
   const entradas = (o.entradas as Record<string, unknown>[]).map(e => ({ ...e, valor: num(e.valor) ?? NaN })) as unknown as Entrada[]
-  const devedores = (o.devedores as Record<string, unknown>[]).map(e => ({ ...e, saldo: num(e.saldo) ?? NaN, dias: num(e.dias) ?? NaN })) as unknown as Devedor[]
+  const devedores = (o.devedores as Record<string, unknown>[]).map(e => ({ ...e, saldo: num(e.saldo) ?? NaN, dias: Math.max(0, num(e.dias) ?? NaN) })) as unknown as Devedor[]
+  const aVencer = (o.aVencer as Record<string, unknown>[]).map(e => ({ ...e, valor: num(e.valor) ?? NaN, dias_para_vencer: num(e.dias_para_vencer) ?? NaN })) as unknown as AVencer[]
+  if (aVencer.some(e => Number.isNaN(e.valor) || Number.isNaN(e.dias_para_vencer))) return null
   if (entradas.some(e => Number.isNaN(e.valor)) || devedores.some(e => Number.isNaN(e.saldo) || Number.isNaN(e.dias))) return null
-  const [entrou, pacotes, avulsos, devendo, quantidadeDevedores] = campos as number[]
-  return { entrou, pacotes, avulsos, devendo, quantidadeDevedores, porForma, entradas, devedores }
+  const [entrou, pacotes, avulsos, devendo, quantidadeDevedores, aVencerTotal, quantidadeAVencer] = campos as number[]
+  return { entrou, pacotes, avulsos, devendo, quantidadeDevedores, aVencerTotal, quantidadeAVencer, aVencer, porForma, entradas, devedores }
 }
 
 /** Destino do clique numa linha: contrato (pacote) ou atendimento na Agenda (avulso). */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { criarHandlerFinanceiro, dataValida } from '../../../supabase/functions/financeiro-resumo/handler.ts'
 import { criarOrigensPermitidas } from '../../../supabase/functions/_shared/cors.ts'
-import { destinoDaLinha, dataBR, hojeSaoPaulo, lerResumoFinanceiro, periodoDe, periodoValido, rotuloDias } from './periodos.ts'
+import { destinoDaLinha, dataBR, hojeSaoPaulo, lerResumoFinanceiro, periodoDe, periodoValido, rotuloDias, rotuloVence } from './periodos.ts'
 let n = 0
 const t = (nome: string, f: () => void | Promise<void>) => Promise.resolve(f()).then(() => { n++ }, e => { console.error('FALHOU:', nome); throw e })
 const ler = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -28,18 +28,21 @@ await t('período inválido é recusado', () => {
   assert.equal(periodoValido({ inicio: '2026-12-01', fim: '2026-12-31' }), true)
 })
 await t('textos: "há X dias", "vence em" e data brasileira', () => {
-  assert.equal(rotuloDias(5), 'há 5 dias'); assert.equal(rotuloDias(1), 'há 1 dia'); assert.equal(rotuloDias(0), 'hoje'); assert.equal(rotuloDias(-3), 'vence em 3 dias')
+  assert.equal(rotuloDias(5), 'há 5 dias'); assert.equal(rotuloDias(1), 'há 1 dia'); assert.equal(rotuloDias(0), 'hoje'); assert.equal(rotuloDias(-3), 'hoje', 'nunca negativo')
+  assert.equal(rotuloVence(14), 'vence em 14 dias'); assert.equal(rotuloVence(1), 'vence em 1 dia'); assert.equal(rotuloVence(0), 'vence hoje'); assert.equal(rotuloVence(-2), 'vence hoje')
   assert.equal(dataBR('2026-12-09'), '09/12/2026'); assert.equal(dataBR(null), '—')
 })
 
 // ---- Resposta do servidor
-const ok = { status: 'ok', entrou: 953, pacotes: 728, avulsos: '225.00', devendo: 352, quantidadeDevedores: 2, porForma: { pix: 953 }, entradas: [{ origem: 'pacote', id: 'e1', dia: '2026-12-01', valor: 100, forma: 'pix', cliente: 'A', pet: 'P', descricao: 'Pacote', contrato_id: 'c1', atendimento_id: null, data_atendimento: null }], devedores: [{ origem: 'avulso', id: 'a1', cliente: 'B', pet: 'Q', descricao: 'Banho', saldo: 40, data_ref: '2026-12-02', dias: 10, contrato_id: null, atendimento_id: 'a1' }] }
+const ok = { status: 'ok', entrou: 953, pacotes: 728, avulsos: '225.00', devendo: 352, quantidadeDevedores: 2, aVencerTotal: 352, quantidadeAVencer: 1, aVencer: [{ origem: 'pacote', id: 'v1', cliente: 'C', pet: 'R', descricao: 'Pacote · ciclo 2', valor: 176, data_vencimento: '2026-12-26', dias_para_vencer: 14, contrato_id: 'c9' }], porForma: { pix: 953 }, entradas: [{ origem: 'pacote', id: 'e1', dia: '2026-12-01', valor: 100, forma: 'pix', cliente: 'A', pet: 'P', descricao: 'Pacote', contrato_id: 'c1', atendimento_id: null, data_atendimento: null }], devedores: [{ origem: 'avulso', id: 'a1', cliente: 'B', pet: 'Q', descricao: 'Banho', saldo: 40, data_ref: '2026-12-02', dias: 10, contrato_id: null, atendimento_id: 'a1' }] }
 await t('resposta válida é lida; números em texto viram número', () => {
   const r = lerResumoFinanceiro(ok)!
   assert.equal(r.avulsos, 225); assert.equal(r.entradas[0].valor, 100); assert.equal(r.devedores[0].dias, 10)
+  assert.equal(r.aVencerTotal, 352); assert.equal(r.aVencer[0].dias_para_vencer, 14)
+  assert.equal(lerResumoFinanceiro({ ...ok, devedores: [{ ...ok.devedores[0], dias: -5 }] })!.devedores[0].dias, 0, 'dias de atraso nunca negativo')
 })
 await t('resposta ruim nunca vira zero: vira erro', () => {
-  for (const ruim of [null, 'x', {}, { ...ok, status: 'invalido' }, { ...ok, entrou: null }, { ...ok, devendo: 'abc' }, { ...ok, entradas: 'x' }, { ...ok, porForma: { pix: 'zz' } }, { ...ok, entradas: [{ ...ok.entradas[0], valor: 'zz' }] }]) assert.equal(lerResumoFinanceiro(ruim), null)
+  for (const ruim of [null, 'x', {}, { ...ok, status: 'invalido' }, { ...ok, entrou: null }, { ...ok, devendo: 'abc' }, { ...ok, entradas: 'x' }, { ...ok, aVencer: 'x' }, { ...ok, aVencerTotal: null }, { ...ok, porForma: { pix: 'zz' } }, { ...ok, entradas: [{ ...ok.entradas[0], valor: 'zz' }] }]) assert.equal(lerResumoFinanceiro(ruim), null)
 })
 await t('clique: pacote abre o contrato; avulso abre o atendimento na Agenda, na data do atendimento', () => {
   assert.deepEqual(destinoDaLinha(ok.entradas[0]), { tipo: 'contrato', contratoId: 'c1' })
@@ -80,6 +83,7 @@ await t('somente leitura: nada grava; banco só aceita o serviço; tela substitu
   assert.ok(sql.includes('stable') && sql.includes('security definer') && sql.includes("set search_path to ''"))
   assert.ok(sql.includes('revoke all on function public.financeiro_resumo(date, date) from public, anon, authenticated;') && sql.includes('grant execute on function public.financeiro_resumo(date, date) to service_role;'))
   assert.ok(sql.includes("e.tipo = 'pagamento_integral_ciclo'") && sql.includes('rn = 1') && sql.includes("'America/Sao_Paulo'"))
+  assert.ok(sql.includes('c.data_ancora_pretendida <= v_hoje') && sql.includes('c.data_ancora_pretendida > v_hoje') && sql.includes('greatest(v_hoje - x.data_ref, 0)'), 'a vencer fora de devendo; atraso nunca negativo')
   assert.ok(sql.includes("c.situacao_financeira = 'pendente' and ct.status = 'ativo'") && sql.includes("coalesce(af.isento, false) = false") && sql.includes("a.status = 'concluido'"))
   assert.ok(/drop function if exists public\.financeiro_resumo\(date, date\)/.test(rollback))
   for (const f of ['../../../supabase/functions/financeiro-resumo/handler.ts', '../../../supabase/functions/financeiro-resumo/index.ts', './clienteFinanceiro.ts', './Financeiro.tsx']) assert.ok(!/\.\s*(insert|update|delete|upsert)\s*\(/.test(ler(f)), f)

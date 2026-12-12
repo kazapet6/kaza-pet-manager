@@ -3,7 +3,8 @@
 -- Regras (nunca somar duas vezes):
 --  * Pacote: evento 'pagamento_integral_ciclo' entra UMA vez por ciclo, na data efetiva. Banhos do pacote não somam de novo.
 --  * Avulso e adicionais: atendimento_recebimentos (data efetiva; se faltar, a data do recebimento em America/Sao_Paulo).
---  * Deve (pacote): ciclo com situacao_financeira='pendente', contrato ativo e ciclo não cancelado.
+--  * Deve (pacote): ciclo pendente, contrato ativo, ciclo não cancelado E data âncora <= hoje (America/Sao_Paulo).
+--  * A vencer (pacote): mesmo ciclo pendente, mas com data âncora NO FUTURO. Fica fora de "deve" e da quantidade de devedores.
 --  * Deve (avulso): atendimento concluído, não isento, com saldo > 0. Em atendimento de pacote só conta o que é adicional.
 -- Só o serviço (service_role) executa; a Edge Function financeiro-resumo confere se quem chama é administrador.
 set local lock_timeout = '2s';
@@ -59,8 +60,9 @@ begin
     join public.contratos ct on ct.id = c.contrato_id
     left join public.clientes cl on cl.id = ct.cliente_id
     where c.situacao_financeira = 'pendente' and ct.status = 'ativo' and c.estado <> 'cancelado'
+      and c.data_ancora_pretendida <= v_hoje
     union all
-    select 'avulso', x.id::text, x.cliente, x.pet, x.descricao, x.saldo, x.data_ref, (v_hoje - x.data_ref), null::uuid, x.id
+    select 'avulso', x.id::text, x.cliente, x.pet, x.descricao, x.saldo, x.data_ref, greatest(v_hoje - x.data_ref, 0), null::uuid, x.id
     from (
       select a.id, cl.nome cliente, coalesce(a.pet_nome_snapshot, pt.nome) pet,
              (select string_agg(s.nome_snapshot, ' + ' order by s.ordem) from public.atendimento_servicos s where s.atendimento_id = a.id and s.ativo) descricao,
@@ -75,6 +77,16 @@ begin
       left join public.clientes cl on cl.id = pt.cliente_id
       where a.status = 'concluido' and coalesce(af.isento, false) = false
     ) x where x.saldo > 0
+  ), avencer as (
+    select 'pacote'::text origem, c.id::text id, cl.nome cliente, ct.pet_nome_snapshot pet,
+           ct.pacote_nome_snapshot || ' · ciclo ' || c.numero descricao,
+           ct.valor_contratado valor, c.data_ancora_pretendida data_vencimento,
+           (c.data_ancora_pretendida - v_hoje) dias_para_vencer, ct.id contrato_id
+    from public.contrato_ciclos c
+    join public.contratos ct on ct.id = c.contrato_id
+    left join public.clientes cl on cl.id = ct.cliente_id
+    where c.situacao_financeira = 'pendente' and ct.status = 'ativo' and c.estado <> 'cancelado'
+      and c.data_ancora_pretendida > v_hoje
   )
   select jsonb_build_object('status','ok',
     'periodo', jsonb_build_object('inicio',p_inicio,'fim',p_fim,'hoje',v_hoje),
@@ -83,6 +95,9 @@ begin
     'avulsos', (select coalesce(sum(valor),0) from per where origem='avulso'),
     'devendo', (select coalesce(sum(saldo),0) from dev),
     'quantidadeDevedores', (select count(*) from dev),
+    'aVencerTotal', (select coalesce(sum(valor),0) from avencer),
+    'quantidadeAVencer', (select count(*) from avencer),
+    'aVencer', (select coalesce(jsonb_agg(to_jsonb(t) order by t.data_vencimento, t.id), '[]'::jsonb) from (select * from avencer order by data_vencimento, id limit 500) t),
     'porForma', (select coalesce(jsonb_object_agg(f.forma, f.total), '{}'::jsonb) from (select forma, sum(valor) total from per group by forma) f),
     'entradas', (select coalesce(jsonb_agg(to_jsonb(t) order by t.dia desc, t.id), '[]'::jsonb) from (select * from per order by dia desc, id limit 500) t),
     'devedores', (select coalesce(jsonb_agg(to_jsonb(t) order by t.data_ref, t.id), '[]'::jsonb) from (select * from dev order by data_ref, id limit 500) t)
