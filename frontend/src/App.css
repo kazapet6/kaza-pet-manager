@@ -2563,3 +2563,5 @@ button.secundario { background: #fff; color: #374151; border: 1px solid #d1d5db;
 .financeiro-modal label { display: grid; gap: 4px; font-size: 14px; }
 .financeiro-modal textarea, .financeiro-modal input { padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
 .financeiro-modal-botoes { display: flex; justify-content: flex-end; gap: 8px; }
+
+.financeiro-secoes{margin:0 0 12px}.financeiro-tag{display:inline-block;margin:0 8px 8px 0;padding:4px 8px;border:1px solid #ccc;border-radius:8px}.financeiro-barra{display:grid;grid-template-columns:160px 1fr 110px;gap:8px;align-items:center;margin:6px 0}.financeiro-barra .trilho{background:#eee;border-radius:6px;height:14px}.financeiro-barra .preenchida{background:#2f7d4f;height:100%;border-radius:6px}tr.anulada td{text-decoration:line-through;opacity:.6}

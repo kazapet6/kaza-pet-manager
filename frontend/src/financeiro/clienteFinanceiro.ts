@@ -28,3 +28,22 @@ export async function executarAcaoFinanceiro(corpo: AcaoFinanceiro): Promise<{ s
   if (!data || typeof data !== 'object' || typeof (data as { status?: unknown }).status !== 'string') throw new Error('Resposta não reconhecida.')
   return data as { status: string; mensagem?: string; codigo?: string }
 }
+
+export type AcaoDespesa =
+  | { acao: 'dre'; inicio: string; fim: string }
+  | { acao: 'despesas_listar'; inicio: string; fim: string; categoriaId?: string; situacao?: 'pendente' | 'pago'; incluirAnuladas?: boolean }
+  | { acao: 'despesa_lancar'; dados: Record<string, unknown> }
+  | { acao: 'despesa_editar'; id: string; dados: Record<string, unknown> }
+  | { acao: 'despesa_pagar'; id: string; dataPagamento?: string }
+  | { acao: 'despesa_anular'; id: string; motivo: string }
+  | { acao: 'categoria_salvar'; id?: string; nome: string; ativa?: boolean }
+
+/** Despesas e DRE (somente administrador). Devolve a resposta crua; quem chama valida com lerDre/lerListaDespesas. */
+export async function chamarDespesas(corpo: AcaoDespesa): Promise<unknown> {
+  const { data, error } = await supabase.functions.invoke('financeiro-acoes', { body: corpo })
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status
+    throw new Error(status === 403 ? 'Somente administrador pode ver despesas e DRE.' : status === 401 ? 'Entre novamente para continuar.' : 'Não foi possível concluir a ação.')
+  }
+  return data
+}

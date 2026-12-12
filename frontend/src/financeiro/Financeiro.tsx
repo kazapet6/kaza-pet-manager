@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DespesasTela, DreTela } from './Despesas.tsx'
 import { carregarFinanceiro, executarAcaoFinanceiro } from './clienteFinanceiro.ts'
 import { FORMAS, ROTULO_FORMA, dataBR, destinoDaLinha, hojeSaoPaulo, moeda, periodoDe, periodoValido, rotuloDias, rotuloVence, ROTULO_BLOQUEIO, type Devedor, type DestinoLinha, type Periodo, type ResumoFinanceiro, type TipoPeriodo } from './periodos.ts'
 
 const ABAS: [TipoPeriodo, string][] = [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Este mês'], ['datas', 'Escolher datas']]
 
-export default function Financeiro({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>) => void }) {
+function VisaoGeral({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>) => void }) {
   const [tipo, setTipo] = useState<TipoPeriodo>('mes')
   const [custom, setCustom] = useState<Periodo>(() => { const h = hojeSaoPaulo(); return { inicio: h, fim: h } })
   const [dados, setDados] = useState<ResumoFinanceiro | null>(null)
@@ -92,4 +93,12 @@ export default function Financeiro({ onAbrir }: { onAbrir: (destino: NonNullable
       <div className="financeiro-modal-botoes"><button type="button" className="secundario" onClick={fecharPerdao} disabled={enviando}>Cancelar</button><button type="button" className="perigo" onClick={() => void confirmarPerdao()} disabled={enviando || motivo.trim().length < 5 || !senha}>{enviando ? 'Perdoando…' : 'Perdoar dívida'}</button></div>
     </div></div>}
   </div>
+}
+
+export default function Financeiro({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>) => void }) {
+  const [aba, setAba] = useState<'geral' | 'despesas' | 'dre'>('geral')
+  return <>
+    <nav className="financeiro-periodos financeiro-secoes" aria-label="Seções do financeiro">{([['geral', 'Visão geral'], ['despesas', 'Despesas'], ['dre', 'DRE']] as const).map(([id, rotulo]) => <button type="button" key={id} className={aba === id ? 'ativa' : ''} onClick={() => setAba(id)}>{rotulo}</button>)}</nav>
+    {aba === 'geral' ? <VisaoGeral onAbrir={onAbrir} /> : aba === 'despesas' ? <DespesasTela /> : <DreTela />}
+  </>
 }

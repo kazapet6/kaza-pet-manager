@@ -45,6 +45,39 @@ export function criarHandlerAcoes(d: Deps, origens: ReadonlySet<string>) {
         if (!uuid(b.avisoId)) return invalido()
         return json(200, await d.executar('financeiro_aviso_resolver', { p_usuario: user.id, p_aviso: b.avisoId }), cors)
       }
+      // ---- Etapa 3: despesas e DRE (somente administrador; leitura e escrita pelo servidor) ----
+      const dia = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+      if (b.acao === "dre") {
+        if (!dia(b.inicio) || !dia(b.fim)) return invalido()
+        return json(200, await d.executar("financeiro_dre", { p_inicio: b.inicio, p_fim: b.fim }), cors)
+      }
+      if (b.acao === "despesas_listar") {
+        const cat = b.categoriaId ?? null, st = b.situacao ?? null
+        if (!dia(b.inicio) || !dia(b.fim) || (cat !== null && !uuid(cat)) || (st !== null && st !== "pendente" && st !== "pago")) return invalido()
+        return json(200, await d.executar("financeiro_despesas_listar", { p_inicio: b.inicio, p_fim: b.fim, p_categoria: cat, p_status: st, p_incluir_anuladas: b.incluirAnuladas === true }), cors)
+      }
+      if (b.acao === "despesa_lancar") {
+        if (typeof b.dados !== "object" || b.dados === null || Array.isArray(b.dados)) return invalido()
+        return json(200, await d.executar("financeiro_despesa_lancar", { p_usuario: user.id, p_dados: b.dados }), cors)
+      }
+      if (b.acao === "despesa_editar") {
+        if (!uuid(b.id) || typeof b.dados !== "object" || b.dados === null || Array.isArray(b.dados)) return invalido()
+        return json(200, await d.executar("financeiro_despesa_editar", { p_usuario: user.id, p_id: b.id, p_dados: b.dados }), cors)
+      }
+      if (b.acao === "despesa_pagar") {
+        if (!uuid(b.id) || (b.dataPagamento != null && !dia(b.dataPagamento))) return invalido()
+        return json(200, await d.executar("financeiro_despesa_pagar", { p_usuario: user.id, p_id: b.id, p_data: b.dataPagamento ?? null }), cors)
+      }
+      if (b.acao === "despesa_anular") {
+        const m = typeof b.motivo === "string" ? b.motivo.trim() : ""
+        if (!uuid(b.id)) return invalido()
+        if (m.length < 3 || m.length > 300) return json(400, { status: "invalido", codigo: "MOTIVO_OBRIGATORIO", mensagem: "Informe o motivo da anulação." }, cors)
+        return json(200, await d.executar("financeiro_despesa_anular", { p_usuario: user.id, p_id: b.id, p_motivo: m }), cors)
+      }
+      if (b.acao === "categoria_salvar") {
+        if ((b.id != null && !uuid(b.id)) || typeof b.nome !== "string" || (b.ativa != null && typeof b.ativa !== "boolean")) return invalido()
+        return json(200, await d.executar("financeiro_categoria_salvar", { p_usuario: user.id, p_id: b.id ?? null, p_nome: b.nome, p_ativa: b.ativa ?? null }), cors)
+      }
       return invalido()
     } catch {
       return json(500, { status: 'erro', mensagem: 'Não foi possível concluir a operação.' }, cors)

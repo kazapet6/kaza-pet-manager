@@ -1,0 +1,7 @@
+-- ENSAIO Etapa 3 (só HML). Passou com 18 verificações "OK" e foi desfeito (raise exception no fim).
+-- Cobre: lançar paga/pendente, anular com motivo, anulada não conta/edita/paga, nunca apaga, pagamento futuro recusado,
+-- perdão entra na perda do mês, DRE de dezembro = 0 − 176 − 1200 = −1376, só pagas por categoria, a pagar fora do resultado,
+-- virada de mês + comparação com mês anterior, receita = SQL manual = resumo da Etapa 1 (777 em nov / 953 no ano),
+-- fuso (perdão 23h30 SP conta em dezembro; 00h30 SP em janeiro), pagar entra no resultado, recorrência (fim de mês ajusta p/ 28),
+-- categoria duplicada recusada, categoria desativada não aceita lançamento, auditoria.
+-- Para reexecutar, peça o script completo ao Claude (está no histórico do commit da Etapa 3).
