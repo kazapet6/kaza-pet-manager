@@ -1,7 +1,7 @@
-export type VinculoTemplate = { id: string; nome: string; idioma: string; corpo: string; tags: string[] }
+export type VinculoTemplate = { id: string; nome: string; idioma: string; corpo: string; tags: string[]; /** Botões de resposta rápida (payload de cada um), na ordem do modelo. Só as cobranças usam. */ botoes?: string[] }
 export type TemplateMeta = {
   id: string; name: string; language: string; status: string; category: string;
-  parameter_format?: string; components: { type: string; text?: string }[];
+  parameter_format?: string; components: { type: string; text?: string; buttons?: { type: string; text?: string }[] }[];
 }
 
 const marcadores = /\{\{\s*([A-Z][A-Z0-9_]*)\s*\}\}/g
@@ -19,13 +19,21 @@ export function prepararCorpoMeta(texto: string, permitidas: readonly string[]) 
   return { corpo, tags }
 }
 
+// Sem botões: só o corpo. Com botões: corpo + um componente BUTTONS só de respostas rápidas, na mesma quantidade.
+function botoesConferem(meta: TemplateMeta, vinculo: VinculoTemplate) {
+  const qtd = vinculo.botoes?.length ?? 0
+  if (!qtd) return meta.components?.length === 1
+  const botoes = meta.components?.find(c => c.type === 'BUTTONS')?.buttons
+  return meta.components?.length === 2 && Array.isArray(botoes) && botoes.length === qtd && botoes.every(b => b.type === 'QUICK_REPLY')
+}
+
 export function conferirTemplate(meta: TemplateMeta, vinculo: VinculoTemplate) {
   const corpo = meta.components?.find(c => c.type === 'BODY')?.text
   const numeros = [...(corpo ?? '').matchAll(posicoes)].map(m => Number(m[1]))
   return meta.id === vinculo.id && meta.name === vinculo.nome && meta.language === vinculo.idioma &&
     meta.status === 'APPROVED' && meta.category === 'UTILITY' &&
     (!meta.parameter_format || meta.parameter_format === 'POSITIONAL') &&
-    meta.components?.length === 1 && corpo === vinculo.corpo &&
+    botoesConferem(meta, vinculo) && corpo === vinculo.corpo &&
     numeros.length === vinculo.tags.length && numeros.every((n, i) => n === i + 1)
 }
 
@@ -49,7 +57,13 @@ export function corpoDeEnvio(vinculo: VinculoTemplate, dados: Record<string, unk
     biz_opaque_callback_data: 'kaza-evento:' + reserva,
     template: {
       name: vinculo.nome, language: { code: vinculo.idioma },
-      ...(parameters.length ? { components: [{ type: 'body', parameters }] } : {}),
+      ...(parameters.length || vinculo.botoes?.length ? { components: [
+        ...(parameters.length ? [{ type: 'body', parameters }] : []),
+        ...(vinculo.botoes ?? []).map((payload, index) => {
+          if (typeof payload !== 'string' || !payload || payload.length > 256) throw new Error('BOTAO_INVALIDO')
+          return { type: 'button', sub_type: 'quick_reply', index: String(index), parameters: [{ type: 'payload', payload }] }
+        }),
+      ] } : {}),
     },
   }
 }

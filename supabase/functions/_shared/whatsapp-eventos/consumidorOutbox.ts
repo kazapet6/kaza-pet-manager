@@ -22,7 +22,7 @@ export async function consumirOutbox(rpc:Rpc,consultar:Consultar,scope:object,co
   if(preparado.reserva!==reserva||!tel.test(preparado.to)||!/^\d{5,32}$/.test(preparado.id)||!(/^[a-z0-9_]{1,128}$/).test(preparado.nome)||preparado.idioma!=='pt_BR'||typeof preparado.corpo!=='string'||!Array.isArray(preparado.tags)||preparado.tags.length>20||!preparado.tags.every((t:unknown)=>typeof t==='string'&&/^[A-Z][A-Z0-9_]*$/.test(t))||!preparado.snapshot||!(/^[a-f0-9]{64}$/).test(preparado.prova)){
    await trans('bloquear',reserva);return 'OUTBOX_BLOQUEADA'
   }
-  const vinculo:VinculoTemplate={id:preparado.id,nome:preparado.nome,idioma:preparado.idioma,corpo:preparado.corpo,tags:preparado.tags}
+  const vinculo:VinculoTemplate={id:preparado.id,nome:preparado.nome,idioma:preparado.idioma,corpo:preparado.corpo,tags:preparado.tags,...(Array.isArray((preparado as {botoes?:unknown}).botoes)?{botoes:(preparado as {botoes:string[]}).botoes}:{})}
   const telefones=await consultar('/'+conta.p_waba+'/phone_numbers?fields=id&limit=100')
   if(!Array.isArray(telefones)||!telefones.some(t=>t?.id===conta.p_phone)){
    await trans('bloquear',reserva);return 'OUTBOX_CONTA_INCOMPATIVEL'

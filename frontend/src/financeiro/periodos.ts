@@ -50,9 +50,11 @@ export function rotuloVence(dias: number) {
 }
 
 export type Entrada = { origem: 'pacote' | 'avulso'; id: string; dia: string; valor: number; forma: string; cliente: string | null; pet: string | null; descricao: string | null; contrato_id: string | null; atendimento_id: string | null; data_atendimento: string | null }
-export type Devedor = { origem: 'pacote' | 'avulso'; id: string; cliente: string | null; pet: string | null; descricao: string | null; saldo: number; data_ref: string; dias: number; contrato_id: string | null; atendimento_id: string | null }
+export type Devedor = { origem: 'pacote' | 'avulso'; id: string; cliente_id: string | null; ciclo_id: string | null; pausada: boolean; cobrar_hoje: boolean; cliente: string | null; pet: string | null; descricao: string | null; saldo: number; data_ref: string; dias: number; contrato_id: string | null; atendimento_id: string | null }
 export type AVencer = { origem: 'pacote'; id: string; cliente: string | null; pet: string | null; descricao: string | null; valor: number; data_vencimento: string; dias_para_vencer: number; contrato_id: string | null }
-export type ResumoFinanceiro = { entrou: number; pacotes: number; avulsos: number; devendo: number; quantidadeDevedores: number; aVencerTotal: number; quantidadeAVencer: number; aVencer: AVencer[]; porForma: Record<string, number>; entradas: Entrada[]; devedores: Devedor[] }
+export type Aviso = { id: string; tipo: 'desconhece_cobranca' | 'quer_falar_equipe'; cliente_id: string; cliente_nome: string | null; valor_total: number; dividas: unknown[]; texto: string; criado_em: string; resposta_estado: string }
+export type CobrancaHoje = { data: string; bloqueio: 'DOMINGO' | 'FERIADO' | null; regraLigada: boolean; janela: string; clientes: { clienteId: string; cliente: string | null; valor: number; quantidade: number; maisAntigo: string }[]; lembretes: { tipo: 'lembrete' | 'vencimento'; clienteId: string; cliente: string | null; valor: number; vencimento: string }[] }
+export type ResumoFinanceiro = { avisos: Aviso[]; cobrancaHoje: CobrancaHoje | null; entrou: number; pacotes: number; avulsos: number; devendo: number; quantidadeDevedores: number; aVencerTotal: number; quantidadeAVencer: number; aVencer: AVencer[]; porForma: Record<string, number>; entradas: Entrada[]; devedores: Devedor[] }
 
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null
 /** Valida a resposta do servidor; qualquer coisa fora do formato vira null (a tela mostra erro, nunca zero). */
@@ -69,11 +71,17 @@ export function lerResumoFinanceiro(d: unknown): ResumoFinanceiro | null {
   const aVencer = (o.aVencer as Record<string, unknown>[]).map(e => ({ ...e, valor: num(e.valor) ?? NaN, dias_para_vencer: num(e.dias_para_vencer) ?? NaN })) as unknown as AVencer[]
   if (aVencer.some(e => Number.isNaN(e.valor) || Number.isNaN(e.dias_para_vencer))) return null
   if (entradas.some(e => Number.isNaN(e.valor)) || devedores.some(e => Number.isNaN(e.saldo) || Number.isNaN(e.dias))) return null
+  const avisos = (Array.isArray(o.avisos) ? o.avisos : []).map((a: Record<string, unknown>) => ({ ...a, valor_total: num(a.valor_total) ?? NaN })) as unknown as Aviso[]
+  if (avisos.some(a => Number.isNaN(a.valor_total))) return null
+  const c = o.cobrancaHoje as Record<string, unknown> | undefined
+  const cobrancaHoje = c && typeof c === 'object' && Array.isArray(c.clientes) && Array.isArray(c.lembretes) && typeof c.regraLigada === 'boolean'
+    ? { ...c, clientes: (c.clientes as Record<string, unknown>[]).map(x => ({ ...x, valor: num(x.valor) ?? 0, quantidade: num(x.quantidade) ?? 0 })), lembretes: (c.lembretes as Record<string, unknown>[]).map(x => ({ ...x, valor: num(x.valor) ?? 0 })) } as unknown as CobrancaHoje : null
   const [entrou, pacotes, avulsos, devendo, quantidadeDevedores, aVencerTotal, quantidadeAVencer] = campos as number[]
-  return { entrou, pacotes, avulsos, devendo, quantidadeDevedores, aVencerTotal, quantidadeAVencer, aVencer, porForma, entradas, devedores }
+  return { avisos, cobrancaHoje, entrou, pacotes, avulsos, devendo, quantidadeDevedores, aVencerTotal, quantidadeAVencer, aVencer, porForma, entradas, devedores }
 }
 
 /** Destino do clique numa linha: contrato (pacote) ou atendimento na Agenda (avulso). */
+export const ROTULO_BLOQUEIO: Record<string, string> = { DOMINGO: 'Hoje é domingo: não se cobra.', FERIADO: 'Hoje é feriado nacional: não se cobra.' }
 export type DestinoLinha = { tipo: 'contrato'; contratoId: string } | { tipo: 'atendimento'; atendimentoId: string; data: string } | null
 export function destinoDaLinha(l: { origem: string; contrato_id: string | null; atendimento_id: string | null; data_ref?: string; data_atendimento?: string | null }): DestinoLinha {
   if (l.origem === 'pacote' && l.contrato_id) return { tipo: 'contrato', contratoId: l.contrato_id }

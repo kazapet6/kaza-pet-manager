@@ -230,6 +230,7 @@ function CardContrato({ contrato, onOpen, onAcoes, admin }: { contrato: Contrato
     parcial: "Parcial",
     pago: "Pago",
     isento: "Isento",
+    perdoado: "Perdoado",
   };
   function veioDeControleInterno(alvo: EventTarget | null, card: HTMLElement) {
     if (!(alvo instanceof Element)) return false;

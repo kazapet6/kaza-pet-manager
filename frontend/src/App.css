@@ -2548,3 +2548,18 @@ img {
 .financeiro-bloco td { padding: 8px; border-bottom: 1px solid #eef1ec; }
 .financeiro-bloco tr.clicavel { cursor: pointer; }
 .financeiro-bloco tr.clicavel:hover { background: #f4f8f2; }
+
+/* Financeiro — Etapa 2: avisos, prévia da cobrança e perdão de dívida */
+.financeiro-aviso { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #f0d9a8; background: #fffaf0; border-radius: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.financeiro-aviso small { display: block; color: #6b7280; margin-top: 2px; }
+.financeiro-aviso button, .financeiro-acoes-linha button { margin-left: 6px; }
+.financeiro-pausada { font-style: normal; font-size: 12px; background: #fff3cd; color: #7a5b00; border-radius: 999px; padding: 2px 8px; margin-right: 6px; }
+.financeiro-acoes-linha { white-space: nowrap; text-align: right; }
+button.perigo { background: #b3261e; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+button.perigo:disabled { opacity: .5; cursor: not-allowed; }
+button.secundario { background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.financeiro-modal-fundo { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; }
+.financeiro-modal { background: #fff; border-radius: 14px; padding: 20px; width: min(460px, 92vw); display: grid; gap: 10px; }
+.financeiro-modal label { display: grid; gap: 4px; font-size: 14px; }
+.financeiro-modal textarea, .financeiro-modal input { padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
+.financeiro-modal-botoes { display: flex; justify-content: flex-end; gap: 8px; }
