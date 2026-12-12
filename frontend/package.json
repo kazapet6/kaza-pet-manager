@@ -13,6 +13,7 @@
     "test:agenda": "node --experimental-strip-types src/data/testesAgendaDiaria.ts",
     "test:pets": "node --experimental-strip-types src/data/testesPetsIncompletos.ts && node --experimental-strip-types src/data/testesSubmissaoPet.ts",
     "test:acoes-rapidas": "node --experimental-strip-types src/agenda/testesAcoesRapidas.ts",
+    "test:financeiro": "node --experimental-strip-types src/financeiro/testesFinanceiro.ts",
     "test:adicional-pacote": "node --experimental-strip-types src/pages/testesAdicionalPacote.ts",
     "test:novo-agendamento": "node --experimental-strip-types src/agenda/testesNovoAgendamento.ts",
     "test:status-atendimento": "node --experimental-strip-types src/statusAtendimento/testes.ts",

@@ -15,6 +15,7 @@ import TesteMotorDisponibilidade from './pages/TesteMotorDisponibilidade'
 import Pacotes from './pages/Pacotes'
 import Contratos from './contratos/Contratos'
 import Importacao from './importacao/Importacao'
+import Financeiro from './financeiro/Financeiro'
 import { supabase } from './lib/supabase'
 import { classificarUsuarioInterno, type EstadoAutenticacao } from './auth/interna'
 import { SistemaProvider } from './context/SistemaProvider'
@@ -180,12 +181,10 @@ function App() {
         return <Contratos contratoInicialId={contratoEmFocoId} onContratoInicialAberto={() => setContratoEmFocoId(null)} onAbrirAgendamento={(id, data) => { setAgendamentoAlvo({ id, data }); setPaginaAtual('agenda') }} />
 
       case 'financeiro':
-        return (
-          <section className="panel" style={{ padding: '32px' }}>
-            <h2>Financeiro</h2>
-            <p>Esta página financeira está em construção.</p>
-          </section>
-        )
+        return <Financeiro onAbrir={(destino) => {
+          if (destino.tipo === 'contrato') { setContratoEmFocoId(destino.contratoId); setPaginaAtual('contratos') }
+          else { setAgendamentoAlvo({ id: destino.atendimentoId, data: destino.data }); setPaginaAtual('agenda') }
+        }} />
 
       case 'dashboard':
       default:
