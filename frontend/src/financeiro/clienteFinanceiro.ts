@@ -16,7 +16,7 @@ export async function carregarFinanceiro(p: Periodo): Promise<ResumoFinanceiro> 
 export type AcaoFinanceiro =
   | { acao: 'perdoar'; tipo: 'pacote' | 'avulso'; id: string; motivo: string; senha: string; chaveIdempotencia: string }
   | { acao: 'retomar'; avisoId?: string; cicloId?: string; atendimentoId?: string }
-  | { acao: 'resolver'; avisoId: string }
+  | { acao: 'resolver'; avisoId: string; retomar?: boolean }
 
 /** Ações que alteram dados (perdoar, retomar cobrança, resolver aviso). A senha só viaja nesta chamada e nunca é guardada. */
 export async function executarAcaoFinanceiro(corpo: AcaoFinanceiro): Promise<{ status: string; mensagem?: string; codigo?: string }> {
@@ -46,4 +46,37 @@ export async function chamarDespesas(corpo: AcaoDespesa): Promise<unknown> {
     throw new Error(status === 403 ? 'Somente administrador pode ver despesas e DRE.' : status === 401 ? 'Entre novamente para continuar.' : 'Não foi possível concluir a ação.')
   }
   return data
+}
+
+export type AcaoPiloto =
+  | { acao: 'liberados_listar' }
+  | { acao: 'clientes_buscar'; texto: string }
+  | { acao: 'liberado_adicionar'; clienteId: string }
+  | { acao: 'liberado_remover'; clienteId: string }
+  | { acao: 'piloto_definir'; ligado: boolean }
+export type Liberados = { piloto: boolean; liberados: { clienteId: string; nome: string | null; desde: string }[] }
+export type ClienteBusca = { clienteId: string; nome: string; liberado: boolean }
+
+/** Modo piloto (clientes liberados). Respostas conferidas aqui; formato estranho vira erro, nunca lista vazia. */
+export async function chamarPiloto(corpo: AcaoPiloto): Promise<unknown> {
+  const { data, error } = await supabase.functions.invoke('financeiro-acoes', { body: corpo })
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status
+    throw new Error(status === 403 ? 'Somente administrador pode usar o piloto.' : status === 401 ? 'Entre novamente para continuar.' : 'Não foi possível concluir a ação.')
+  }
+  return data
+}
+export function lerLiberados(d: unknown): Liberados | null {
+  const o = d as { status?: unknown; piloto?: unknown; liberados?: unknown } | null
+  if (!o || o.status !== 'ok' || typeof o.piloto !== 'boolean' || !Array.isArray(o.liberados)) return null
+  const lista: Liberados['liberados'] = []
+  for (const x of o.liberados as Record<string, unknown>[]) { if (!x || typeof x.clienteId !== 'string') return null; lista.push({ clienteId: x.clienteId, nome: typeof x.nome === 'string' ? x.nome : null, desde: typeof x.desde === 'string' ? x.desde : '' }) }
+  return { piloto: o.piloto, liberados: lista }
+}
+export function lerBusca(d: unknown): ClienteBusca[] | null {
+  const o = d as { status?: unknown; clientes?: unknown } | null
+  if (!o || o.status !== 'ok' || !Array.isArray(o.clientes)) return null
+  const r: ClienteBusca[] = []
+  for (const x of o.clientes as Record<string, unknown>[]) { if (!x || typeof x.clienteId !== 'string' || typeof x.nome !== 'string') return null; r.push({ clienteId: x.clienteId, nome: x.nome, liberado: x.liberado === true }) }
+  return r
 }

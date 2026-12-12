@@ -8,7 +8,19 @@ export const EVENTOS_META_EDITORIAIS = [
   { codigo: 'ULTIMO_BANHO_PACOTE', nome: 'Último banho do pacote' },
   { codigo: 'AGENDAMENTO_REMARCADO', nome: 'Agendamento remarcado' },
   { codigo: 'AGENDAMENTO_CANCELADO', nome: 'Agendamento cancelado' },
+  { codigo: 'COBRANCA_DIVIDA_DIARIA', nome: 'Cobrança diária de dívida vencida' },
+  { codigo: 'COBRANCA_PACOTE_LEMBRETE', nome: 'Lembrete de pagamento do pacote' },
+  { codigo: 'COBRANCA_PACOTE_VENCIMENTO', nome: 'Pagamento do pacote vence hoje' },
+  { codigo: 'COBRANCA_RESPOSTA_RECEBIDA', nome: 'Resposta automática ao clique da cobrança' },
 ] as const
+
+/** Eventos de cobrança que aceitam botões de resposta rápida (a resposta automática não tem botões). */
+export const EVENTOS_COM_BOTOES = ['COBRANCA_DIVIDA_DIARIA', 'COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO'] as const
+/** Limpa os campos de rótulo: tira vazios, corta espaços e limita a 3 botões de até 25 letras. Inválido → null. */
+export function rotulosDosBotoes(campos: string[]): string[] | null {
+  const r = campos.map(c => c.trim()).filter(Boolean)
+  return r.length <= 3 && r.every(x => x.length <= 25) ? r : null
+}
 
 export type ModeloMetaEditorial = {
   id: string; evento: string; versao: number; texto: string; exemplos: Record<string, string>

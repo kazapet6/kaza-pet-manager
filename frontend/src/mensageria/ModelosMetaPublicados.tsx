@@ -8,7 +8,7 @@ type Registro = {
   estados: { id: number; estado: string; observado_em: string }[]
 }
 type Revisao = ReturnType<typeof prepararRevisaoMeta>
-type Props = { escopo: Escopo; evento?: string; versao?: number; editarModelo?: (evento: string) => void }
+type Props = { escopo: Escopo; evento?: string; versao?: number; editarModelo?: (evento: string) => void; botoes?: string[] }
 
 // Compatível com a chamada existente em Automações e com a aba Integrações.
 // Integrações: <ModelosMetaPublicados escopo={escopo} />
@@ -17,7 +17,7 @@ export function ModelosMetaPublicados(props: Props) {
   return <ListaEditorial key={`${escopo.p_empresa}:${escopo.p_unidade}:${evento ?? 'lista'}:${versao ?? 'ultima'}`} {...props} />
 }
 
-function ListaEditorial({ escopo, evento, versao, editarModelo }: Props) {
+function ListaEditorial({ escopo, evento, versao, editarModelo, botoes }: Props) {
   const [selecionado, setSelecionado] = useState<string>(evento ?? EVENTOS_META_EDITORIAIS[0].codigo)
   const [recarga, setRecarga] = useState(0)
   const [consulta, setConsulta] = useState<{ chave: string; revisao: Revisao | null; erro: string } | null>(null)
@@ -77,13 +77,13 @@ function ListaEditorial({ escopo, evento, versao, editarModelo }: Props) {
     {atual?.erro && <p role="alert">{atual.erro}</p>}
     {atual?.revisao && historico && <RevisarVersao key={`${chave}:${atual.revisao.modelo.id}`} escopo={escopo}
       revisao={atual.revisao} historico={historico} setHistorico={setHistorico} setOcupadoPai={setOcupado}
-      recarregar={() => setRecarga(n => n + 1)} />}
+      recarregar={() => setRecarga(n => n + 1)} botoes={botoes} />}
   </section>
 }
 
-function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai, recarregar }: {
+function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai, recarregar, botoes }: {
   escopo: Escopo; revisao: Revisao; historico: Registro[]; setHistorico: (v: Registro[]) => void
-  setOcupadoPai: (v: boolean) => void; recarregar: () => void
+  setOcupadoPai: (v: boolean) => void; recarregar: () => void; botoes?: string[]
 }) {
   const { modelo, corpo, parametros, nomeMeta } = revisao
   const [revisado, setRevisado] = useState(false)
@@ -103,7 +103,7 @@ function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai
       }
       const { data, error } = await supabase.functions.invoke('mensageria-templates-meta', {
         body: { empresa: escopo.p_empresa, unidade: escopo.p_unidade, acao,
-          ...(acao === 'submeter_versao' ? { evento: modelo.evento, versao: modelo.versao, revisado: true } : { submissao }) },
+          ...(acao === 'submeter_versao' ? { evento: modelo.evento, versao: modelo.versao, revisado: true, ...(botoes?.length ? { botoes } : {}) } : { submissao }) },
       })
       if (error) { setAviso('Operação não confirmada. Atualize o histórico antes de tentar novamente.'); setBloqueado(true) }
       else if (data?.pendente) setAviso('A Meta ainda não retornou um resultado para esta submissão.')

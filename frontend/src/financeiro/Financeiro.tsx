@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DespesasTela, DreTela } from './Despesas.tsx'
+import { PilotoBloco } from './Piloto.tsx'
 import { carregarFinanceiro, executarAcaoFinanceiro } from './clienteFinanceiro.ts'
-import { FORMAS, ROTULO_FORMA, dataBR, destinoDaLinha, hojeSaoPaulo, moeda, periodoDe, periodoValido, rotuloDias, rotuloVence, ROTULO_BLOQUEIO, type Devedor, type DestinoLinha, type Periodo, type ResumoFinanceiro, type TipoPeriodo } from './periodos.ts'
+import { FORMAS, ROTULO_FORMA, dataBR, destinoDaLinha, hojeSaoPaulo, moeda, periodoDe, periodoValido, rotuloDias, rotuloVence, ROTULO_BLOQUEIO, type Aviso, type Devedor, type DestinoLinha, type Periodo, type ResumoFinanceiro, type TipoPeriodo } from './periodos.ts'
 
 const ABAS: [TipoPeriodo, string][] = [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Este mês'], ['datas', 'Escolher datas']]
 
@@ -26,6 +27,7 @@ function VisaoGeral({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>)
   const [chave, setChave] = useState('')
   const [msgAcao, setMsgAcao] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [resolvendo, setResolvendo] = useState<Aviso | null>(null)
   const abrirPerdao = (d: Devedor) => { setPerdao(d); setMotivo(''); setSenha(''); setMsgAcao(''); setChave(crypto.randomUUID()) }
   const fecharPerdao = () => { setPerdao(null); setSenha('') }
   const confirmarPerdao = async () => {
@@ -59,20 +61,21 @@ function VisaoGeral({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>)
       <section className="financeiro-formas" aria-label="Total por forma de pagamento">{FORMAS.map(f => <div key={f}><span>{ROTULO_FORMA[f]}</span><strong>{moeda(dados.porForma[f] ?? 0)}</strong></div>)}</section>
       {dados.avisos.length > 0 && <section className="financeiro-bloco financeiro-avisos"><h2>Avisos dos clientes</h2>
         {dados.avisos.map(a => <div key={a.id} className="financeiro-aviso"><div><strong>{a.texto}</strong><small>{dataBR(a.criado_em.slice(0, 10))} · {moeda(a.valor_total)} · {a.dividas.length} {a.dividas.length === 1 ? 'dívida' : 'dívidas'} · cobrança automática pausada</small></div>
-          <div><button type="button" onClick={() => void acao({ acao: 'retomar', avisoId: a.id })}>Retomar cobrança</button><button type="button" className="secundario" onClick={() => void acao({ acao: 'resolver', avisoId: a.id })}>Marcar como resolvido</button></div></div>)}
+          <div><button type="button" onClick={() => void acao({ acao: 'retomar', avisoId: a.id })}>Retomar cobrança</button><button type="button" className="secundario" onClick={() => setResolvendo(a)}>Marcar como resolvido</button></div></div>)}
       </section>}
       <section className="financeiro-bloco"><h2>Quem está devendo</h2>
         {dados.devedores.length === 0 ? <p className="aviso-suave">Ninguém está devendo.</p> : <table><thead><tr><th>Cliente</th><th>Pet</th><th>O quê</th><th>Data</th><th>Há quanto tempo</th><th>Valor</th><th></th></tr></thead><tbody>
           {dados.devedores.map(d => <tr key={d.origem + d.id} className={destinoDaLinha(d) ? 'clicavel' : ''} onClick={() => abrir(d)}><td>{d.cliente ?? '—'}</td><td>{d.pet ?? '—'}</td><td>{d.descricao ?? '—'}{d.origem === 'pacote' && <em className="servico-etiqueta-adicional">Pacote</em>}</td><td>{dataBR(d.data_ref)}</td><td>{rotuloDias(d.dias)}</td><td>{moeda(d.saldo)}</td><td className="financeiro-acoes-linha" onClick={e => e.stopPropagation()}>{d.pausada && <em className="financeiro-pausada">Cobrança pausada</em>}{d.pausada && <button type="button" className="secundario" onClick={() => void acao({ acao: 'retomar', cicloId: d.ciclo_id ?? undefined, atendimentoId: d.atendimento_id ?? undefined })}>Retomar</button>}<button type="button" className="perigo" onClick={() => abrirPerdao(d)}>Perdoar dívida</button></td></tr>)}</tbody></table>}
       </section>
       {dados.cobrancaHoje && <section className="financeiro-bloco"><h2>Prévia da cobrança de hoje</h2>
-        <p className="aviso-suave">Só mostra o que SERIA enviado hoje, entre {dados.cobrancaHoje.janela}. Nada é enviado por esta tela. {dados.cobrancaHoje.regraLigada ? 'Cobrança automática: LIGADA.' : 'Cobrança automática: desligada (nenhuma mensagem sai).'}</p>
+        <p className="aviso-suave">Só mostra o que SERIA enviado hoje, entre {dados.cobrancaHoje.janela}. Nada é enviado por esta tela. {dados.cobrancaHoje.regraLigada ? 'Cobrança automática: LIGADA.' : 'Cobrança automática: desligada (nenhuma mensagem sai).'} {dados.cobrancaHoje.piloto ? `Modo piloto LIGADO: só clientes liberados (${dados.cobrancaHoje.liberados ?? 0}).` : 'Modo piloto desligado.'}</p>
         {dados.cobrancaHoje.bloqueio ? <p className="aviso-suave">{ROTULO_BLOQUEIO[dados.cobrancaHoje.bloqueio] ?? 'Hoje não se cobra.'}</p>
           : dados.cobrancaHoje.clientes.length === 0 && dados.cobrancaHoje.lembretes.length === 0 ? <p className="aviso-suave">Nenhuma mensagem seria enviada hoje.</p>
           : <table><thead><tr><th>Mensagem</th><th>Cliente</th><th>Quando vence</th><th>Valor</th></tr></thead><tbody>
             {dados.cobrancaHoje.clientes.map(c => <tr key={'c' + c.clienteId}><td>Cobrança diária ({c.quantidade} {c.quantidade === 1 ? 'pendência' : 'pendências'})</td><td>{c.cliente ?? '—'}</td><td>mais antiga: {dataBR(c.maisAntigo)}</td><td>{moeda(c.valor)}</td></tr>)}
             {dados.cobrancaHoje.lembretes.map(l => <tr key={l.tipo + l.clienteId + l.vencimento}><td>{l.tipo === 'lembrete' ? 'Lembrete (2 dias antes)' : 'Vence hoje'}</td><td>{l.cliente ?? '—'}</td><td>{dataBR(l.vencimento)}</td><td>{moeda(l.valor)}</td></tr>)}</tbody></table>}
       </section>}
+      <PilotoBloco />
       <section className="financeiro-bloco"><h2>A vencer</h2>
         {dados.aVencer.length === 0 ? <p className="aviso-suave">Nenhum pacote a vencer.</p> : <table><thead><tr><th>Cliente</th><th>Pet</th><th>O quê</th><th>Vencimento</th><th>Prazo</th><th>Valor</th></tr></thead><tbody>
           {dados.aVencer.map(v => <tr key={v.id} className={destinoDaLinha({ origem: 'pacote', contrato_id: v.contrato_id, atendimento_id: null }) ? 'clicavel' : ''} onClick={() => abrir({ origem: 'pacote', contrato_id: v.contrato_id, atendimento_id: null })}><td>{v.cliente ?? '—'}</td><td>{v.pet ?? '—'}</td><td>{v.descricao ?? '—'}<em className="servico-etiqueta-adicional">Pacote</em></td><td>{dataBR(v.data_vencimento)}</td><td>{rotuloVence(v.dias_para_vencer)}</td><td>{moeda(v.valor)}</td></tr>)}</tbody></table>}
@@ -83,6 +86,12 @@ function VisaoGeral({ onAbrir }: { onAbrir: (destino: NonNullable<DestinoLinha>)
         {dados.entradas.length >= 500 && <p className="aviso-suave">Mostrando as 500 entradas mais recentes; os totais acima consideram todas.</p>}
       </section>
     </>}
+    {resolvendo && <div className="financeiro-modal-fundo" role="dialog" aria-modal="true" aria-label="Resolver aviso"><div className="financeiro-modal">
+      <h2>Resolver aviso</h2><p><strong>{resolvendo.texto}</strong><br />A cobrança automática desses débitos está pausada. O que fazer ao resolver?</p>
+      <div className="financeiro-modal-botoes"><button type="button" className="secundario" onClick={() => setResolvendo(null)}>Cancelar</button>
+        <button type="button" className="secundario" onClick={() => { const a = resolvendo; setResolvendo(null); void acao({ acao: 'resolver', avisoId: a.id, retomar: false }) }}>Resolver e manter pausada</button>
+        <button type="button" onClick={() => { const a = resolvendo; setResolvendo(null); void acao({ acao: 'resolver', avisoId: a.id, retomar: true }) }}>Resolver e retomar cobrança</button></div>
+    </div></div>}
     {perdao && <div className="financeiro-modal-fundo" role="dialog" aria-modal="true" aria-label="Perdoar dívida"><div className="financeiro-modal">
       <h2>Perdoar dívida</h2>
       <p><strong>{perdao.cliente ?? 'Cliente'}</strong> · {perdao.descricao ?? ''}<br />Valor que será perdoado: <strong>{moeda(perdao.saldo)}</strong></p>

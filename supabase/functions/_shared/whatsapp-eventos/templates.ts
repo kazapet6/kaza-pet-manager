@@ -1,4 +1,4 @@
-export type VinculoTemplate = { id: string; nome: string; idioma: string; corpo: string; tags: string[]; /** Botões de resposta rápida (payload de cada um), na ordem do modelo. Só as cobranças usam. */ botoes?: string[] }
+export type VinculoTemplate = { id: string; nome: string; idioma: string; corpo: string; tags: string[]; /** Botões de resposta rápida (payload de cada um), na ordem do modelo. Só as cobranças usam. */ botoes?: string[]; /** Rótulos esperados dos botões no modelo da Meta (conferência na vinculação/ativação). */ rotulosBotoes?: string[] }
 export type TemplateMeta = {
   id: string; name: string; language: string; status: string; category: string;
   parameter_format?: string; components: { type: string; text?: string; buttons?: { type: string; text?: string }[] }[];
@@ -21,10 +21,11 @@ export function prepararCorpoMeta(texto: string, permitidas: readonly string[]) 
 
 // Sem botões: só o corpo. Com botões: corpo + um componente BUTTONS só de respostas rápidas, na mesma quantidade.
 function botoesConferem(meta: TemplateMeta, vinculo: VinculoTemplate) {
-  const qtd = vinculo.botoes?.length ?? 0
+  const rotulos = vinculo.rotulosBotoes
+  const qtd = rotulos?.length ?? vinculo.botoes?.length ?? 0
   if (!qtd) return meta.components?.length === 1
   const botoes = meta.components?.find(c => c.type === 'BUTTONS')?.buttons
-  return meta.components?.length === 2 && Array.isArray(botoes) && botoes.length === qtd && botoes.every(b => b.type === 'QUICK_REPLY')
+  return meta.components?.length === 2 && Array.isArray(botoes) && botoes.length === qtd && botoes.every((b, i) => b.type === 'QUICK_REPLY' && (!rotulos || b.text === rotulos[i]))
 }
 
 export function conferirTemplate(meta: TemplateMeta, vinculo: VinculoTemplate) {

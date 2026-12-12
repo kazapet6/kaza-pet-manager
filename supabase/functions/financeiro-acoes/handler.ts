@@ -42,7 +42,9 @@ export function criarHandlerAcoes(d: Deps, origens: ReadonlySet<string>) {
         return json(200, await d.executar('financeiro_retomar_cobranca', { p_usuario: user.id, p_aviso: aviso, p_ciclo: ciclo, p_atendimento: atend }), cors)
       }
       if (b.acao === 'resolver') {
-        if (!uuid(b.avisoId)) return invalido()
+        if (!uuid(b.avisoId) || (b.retomar !== undefined && typeof b.retomar !== 'boolean')) return invalido()
+        // "Resolver e retomar cobrança" (retomar=true) ou "Resolver e manter pausada" (retomar=false).
+        if (b.retomar === true) return json(200, await d.executar('financeiro_retomar_cobranca', { p_usuario: user.id, p_aviso: b.avisoId, p_ciclo: null, p_atendimento: null }), cors)
         return json(200, await d.executar('financeiro_aviso_resolver', { p_usuario: user.id, p_aviso: b.avisoId }), cors)
       }
       // ---- Etapa 3: despesas e DRE (somente administrador; leitura e escrita pelo servidor) ----
@@ -77,6 +79,20 @@ export function criarHandlerAcoes(d: Deps, origens: ReadonlySet<string>) {
       if (b.acao === "categoria_salvar") {
         if ((b.id != null && !uuid(b.id)) || typeof b.nome !== "string" || (b.ativa != null && typeof b.ativa !== "boolean")) return invalido()
         return json(200, await d.executar("financeiro_categoria_salvar", { p_usuario: user.id, p_id: b.id ?? null, p_nome: b.nome, p_ativa: b.ativa ?? null }), cors)
+      }
+      // ---- Modo piloto: lista de clientes liberados para receber cobrança automática ----
+      if (b.acao === "liberados_listar") return json(200, await d.executar("financeiro_liberados_listar", {}), cors)
+      if (b.acao === "clientes_buscar") {
+        if (typeof b.texto !== "string" || b.texto.trim().length < 2 || b.texto.length > 60) return invalido()
+        return json(200, await d.executar("financeiro_clientes_buscar", { p_texto: b.texto }), cors)
+      }
+      if (b.acao === "liberado_adicionar" || b.acao === "liberado_remover") {
+        if (typeof b.clienteId !== "string" || !b.clienteId || b.clienteId.length > 64) return invalido()
+        return json(200, await d.executar(b.acao === "liberado_adicionar" ? "financeiro_liberado_adicionar" : "financeiro_liberado_remover", { p_usuario: user.id, p_cliente: b.clienteId }), cors)
+      }
+      if (b.acao === "piloto_definir") {
+        if (typeof b.ligado !== "boolean") return invalido()
+        return json(200, await d.executar("financeiro_piloto_definir", { p_usuario: user.id, p_ligado: b.ligado }), cors)
       }
       return invalido()
     } catch {

@@ -1,6 +1,7 @@
 import { ModelosMetaPublicados } from './ModelosMetaPublicados'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { EVENTOS_COM_BOTOES, rotulosDosBotoes } from './modelosMetaEditorial'
 import { prepararCorpoMeta } from '../../../supabase/functions/_shared/whatsapp-eventos/templates'
 
 
@@ -13,13 +14,14 @@ type Regra = {
   evento_codigo: string; ativo: boolean; meta_template_id: string | null;
   meta_nome: string | null; meta_idioma: string | null; modo_confirmacao: string | null;
   antecedencia_minutos: number | null; hora_local: string | null; janela_inicio: string | null;
-  janela_fim: string | null; servico_banho_id: string | null
+  janela_fim: string | null; servico_banho_id: string | null; meta_botoes?: string[] | null
 }
 type Config = { regras: Regra[]; servicos: { id: string; nome: string }[]; modelos_publicados: Rascunho[]; envio_habilitado: boolean }
 type Cliente = { id: string; nome: string; final: string | null; estado: string }
 const eventosConfiguraveis = ['COMPROVANTE_AGENDAMENTO', 'COMPROVANTE_AGENDAMENTO_TAXIDOG', 'CONFIRMACAO_AGENDAMENTO', 'RESUMO_USO_PACOTE',
   'PACOTE_ATIVADO', 'PACOTE_RENOVADO', 'ULTIMO_BANHO_PACOTE',
-  'AGENDAMENTO_REMARCADO', 'AGENDAMENTO_CANCELADO']
+  'AGENDAMENTO_REMARCADO', 'AGENDAMENTO_CANCELADO',
+  'COBRANCA_DIVIDA_DIARIA', 'COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO', 'COBRANCA_RESPOSTA_RECEBIDA']
 const estadoTelefone: Record<string, string> = {
   autorizado: 'Autorizado', revogado: 'Revogado', telefone_invalido: 'Telefone inválido',
   telefone_coincidente: 'Telefone em outro cadastro', telefone_alterado: 'Telefone alterado',
@@ -57,6 +59,11 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
   const rascunho = config?.modelos_publicados?.find(r => r.evento_codigo === selecionado) ??
     rascunhos.find(r => r.evento_codigo === selecionado && r.versao === publicacoes[selecionado])
   const versao = rascunho?.versao
+  const comBotoes = (EVENTOS_COM_BOTOES as readonly string[]).includes(selecionado)
+  const [botoesTxt, setBotoesTxt] = useState<string[]>(['', '', ''])
+  const salvos = (regra?.meta_botoes ?? []).join('|')
+  useEffect(() => { const b = salvos ? salvos.split('|') : []; setBotoesTxt([b[0] ?? '', b[1] ?? '', b[2] ?? '']) }, [selecionado, salvos])
+  const rotulos = comBotoes ? rotulosDosBotoes(botoesTxt) : []
   let modelo: { corpo: string; tags: string[] } | undefined
   if (evento && rascunho) {
     try {
@@ -100,10 +107,11 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
         e.preventDefault()
         const valores = new FormData(e.currentTarget)
         const dados = Object.fromEntries([...valores].map(([k, v]) => [k, v || null]))
+        if (rotulos === null) { setErro('Os botões aceitam até 3 rótulos de no máximo 25 letras.'); return }
         const botao = (e.nativeEvent as SubmitEvent).submitter
         if (botao instanceof HTMLButtonElement && botao.value === 'vincular') {
-          void executar('vincular', { configuracao: dados, metaId: dados.meta_template_id, metaNome: dados.meta_nome, versao })
-        } else void executar('salvar', { ...dados, versao })
+          void executar('vincular', { configuracao: dados, metaId: dados.meta_template_id, metaNome: dados.meta_nome, versao, ...(rotulos.length ? { botoes: rotulos } : {}) })
+        } else void executar('salvar', { ...dados, versao, ...(rotulos.length ? { botoes: rotulos } : {}) })
       }}>
         <p>{regra?.ativo ? 'Ativa' : 'Desativada'}</p>
         {modelo && <details><summary>Conteúdo preparado para submissão na Meta</summary>
@@ -125,6 +133,9 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             <label>Horário em dias definidos <input className="msg-input" type="time" name="hora_local" defaultValue={regra?.hora_local?.slice(0, 5) ?? '09:00'} /></label>
             <label>Antecedência em minutos <input className="msg-input" name="antecedencia_minutos" type="number" min={1} max={10080} defaultValue={regra?.antecedencia_minutos ?? 120} /></label>
           </>}
+          {comBotoes && [0, 1, 2].map(i => <label key={i}>Botão de resposta rápida {i + 1}{i === 0 ? '' : ' (opcional)'}
+            <input className="msg-input" maxLength={25} value={botoesTxt[i]} onChange={e => setBotoesTxt(b => b.map((x, j) => j === i ? e.target.value : x))} /></label>)}
+          {selecionado === 'COBRANCA_RESPOSTA_RECEBIDA' && <p>Esta mensagem não tem botões.</p>}
           {selecionado === 'ULTIMO_BANHO_PACOTE' && <p>Vale para o último atendimento contratado dentro do pacote.</p>}
           {selecionado === 'RESUMO_USO_PACOTE' && <label>Serviço de banho
             <select className="msg-input" name="servico_banho_id" required defaultValue={regra?.servico_banho_id ?? ''}>
@@ -137,12 +148,13 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             <button type="submit" value="vincular" className="msg-quiet" formNoValidate>Verificar aprovação e vincular</button>}
         </fieldset>
         {modelo && versao && selecionado !== 'CONFIRMACAO_AGENDAMENTO' &&
-          <ModelosMetaPublicados key={selecionado + ':' + versao} escopo={escopo} evento={selecionado} versao={versao} />}
+          <ModelosMetaPublicados key={selecionado + ':' + versao} escopo={escopo} evento={selecionado} versao={versao} botoes={rotulos ?? undefined} />}
         {regra?.ativo && <button type="button" className="msg-quiet" disabled={ocupado} onClick={() => void executar('desativar', {})}>Desativar</button>}
         {ativacao && regra?.meta_template_id && !regra.ativo && modelo && versao &&
           selecionado !== 'CONFIRMACAO_AGENDAMENTO' && <button type="button" className="msg-primary"
           disabled={ocupado} onClick={() => void executar('ativar', {
             metaId: regra.meta_template_id, metaNome: regra.meta_nome, versao,
+            ...(regra.meta_botoes?.length ? { botoes: regra.meta_botoes } : {}),
           })}>Ativar automação</button>}
         {!ativacao && <p>Ativação disponível após a validação do envio desta automação.</p>}
       </form>}

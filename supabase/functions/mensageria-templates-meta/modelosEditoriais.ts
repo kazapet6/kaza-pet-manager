@@ -1,14 +1,24 @@
-import { modelosParaRevisao } from '../_shared/whatsapp-eventos/modelosParaRevisao.ts'
+import { botoesDoModelo, modelosParaRevisao } from '../_shared/whatsapp-eventos/modelosParaRevisao.ts'
 import { conferirTemplate, prepararCorpoMeta, type TemplateMeta } from '../_shared/whatsapp-eventos/templates.ts'
 
 type Rpc = (nome: string, dados: object, privilegiado?: boolean) => Promise<unknown>
 type Escopo = { empresa: string; unidade: string; acao?: string; evento?: string; versao?: number;
-  revisado?: boolean; submissao?: string; metaId?: string; metaNome?: string; configuracao?: object }
+  revisado?: boolean; botoes?: string[]; submissao?: string; metaId?: string; metaNome?: string; configuracao?: object }
 type Registro = { id: string; nome: string; meta_id?: string; reservada?: boolean }
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const metaId = /^[0-9]{5,32}$/
 const campos = 'id,name,language,status,category,parameter_format,components'
+// Eventos de cobrança que podem ter botões de resposta rápida (a resposta automática nunca tem).
+const eventosComBotoes = new Set(['COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO', 'COBRANCA_DIVIDA_DIARIA'])
+/** Rótulos válidos (0 a 3, 1 a 25 letras) só para eventos de cobrança; qualquer outra coisa é recusada. */
+export function rotulosDeBotoes(evento: string | undefined, entrada: unknown): string[] | null {
+  if (entrada === undefined || entrada === null) return []
+  if (!Array.isArray(entrada) || entrada.length > 3) return null
+  if (!entrada.every(b => typeof b === 'string' && b.trim().length >= 1 && b.trim().length <= 25)) return null
+  if (entrada.length && !eventosComBotoes.has(evento ?? '')) return null
+  return entrada.map(b => (b as string).trim())
+}
 const estados = new Set(['APPROVED','IN_APPEAL','PENDING','REJECTED','PENDING_DELETION','DELETED',
   'DISABLED','PAUSED','LIMIT_EXCEEDED','ARCHIVED'])
 
@@ -70,29 +80,36 @@ export async function administrarModeloMeta(
     const nomeEditorial = 'kaza_editor_' + modelo.id.replaceAll('-', '')
     const nomePreparado = modelosParaRevisao.find(m => m.evento === entrada.evento)?.nome
     const nome = entrada.metaNome === nomePreparado && nomePreparado ? nomePreparado : nomeEditorial
+    // Modelo preparado: os botões vêm do próprio modelo (confiável). Modelo do editor: vêm do pedido e a Meta confere.
+    const rotulos = nome === nomePreparado && nomePreparado ? [...botoesDoModelo(nomePreparado)] : rotulosDeBotoes(entrada.evento, entrada.botoes)
+    if (rotulos === null) return responder({ erro: 'BOTOES_INVALIDOS' }, 400)
     const url = new URL(colecao)
     url.search = new URLSearchParams({ fields: campos, name: nome }).toString()
     const resposta = await requisitar(url.href, { headers: auth, redirect: 'error', signal: AbortSignal.timeout(8000) })
     if (!resposta.ok) throw new Error('META_INDISPONIVEL')
     const lista = (await resposta.json()).data
     const aprovado: TemplateMeta | undefined = Array.isArray(lista) && lista.find(m => m.id === entrada.metaId)
-    if (!aprovado || !conferirTemplate(aprovado, { id: entrada.metaId!, nome, idioma: 'pt_BR', corpo, tags })) {
+    if (!aprovado || !conferirTemplate(aprovado, { id: entrada.metaId!, nome, idioma: 'pt_BR', corpo, tags, ...(rotulos.length ? { rotulosBotoes: rotulos } : {}) })) {
       return responder({ erro: 'TEMPLATE_NAO_CORRESPONDE' }, 409)
     }
     if (entrada.acao === 'ativar') {
       const ativada = await rpc('mensageria_ativar_modelo_verificado', {
         ...filtro, p_rascunho: modelo.id, p_evento: entrada.evento,
         p_meta_id: aprovado.id, p_meta_nome: aprovado.name, p_meta_corpo: corpo,
+        ...(rotulos.length ? { p_botoes: rotulos } : {}),
       }, true)
       return ativada === true ? responder({ ativa: true }) : responder({ erro: 'REGRA_ALTERADA' }, 409)
     }
     const configuracao = await rpc('mensageria_admin_automacoes', {
       ...filtro, p_acao: 'salvar', p_dados: { ...entrada.configuracao, evento: entrada.evento, versao: entrada.versao,
-        meta_template_id: aprovado.id, meta_nome: aprovado.name, meta_idioma: aprovado.language },
+        meta_template_id: aprovado.id, meta_nome: aprovado.name, meta_idioma: aprovado.language,
+        ...(rotulos.length ? { botoes: rotulos } : {}) },
     })
     return responder({ configuracao })
   }
 
+  const rotulosSubmissao = rotulosDeBotoes(entrada.evento, entrada.botoes)
+  if (rotulosSubmissao === null) return responder({ erro: 'BOTOES_INVALIDOS' }, 400)
   const registro = await gravar('reservar', { p_rascunho: modelo.id }) as Registro | null
   if (!registro) return responder({ erro: 'RESERVA_INDISPONIVEL' }, 409)
   try {
@@ -105,7 +122,8 @@ export async function administrarModeloMeta(
     const corpoMeta = {
       name: registro.nome, language: 'pt_BR', category: 'UTILITY', parameter_format: 'POSITIONAL',
       components: [{ type: 'BODY', text: corpo,
-        ...(tags.length ? { example: { body_text: [tags.map(tag => modelo.exemplos[tag])] } } : {}) }],
+        ...(tags.length ? { example: { body_text: [tags.map(tag => modelo.exemplos[tag])] } } : {}) },
+        ...(rotulosSubmissao.length ? [{ type: 'BUTTONS', buttons: rotulosSubmissao.map(text => ({ type: 'QUICK_REPLY', text })) }] : [])],
     }
     const criacao = await requisitar(colecao.href, {
       method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },

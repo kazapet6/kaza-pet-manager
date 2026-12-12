@@ -6,6 +6,7 @@
 do $t$
 declare v text := ''; g jsonb; ev uuid; a jsonb; n int; cic uuid; cli text; res jsonb; atd uuid; chave uuid := gen_random_uuid(); r1 jsonb;
 begin
+  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados';  -- regressão da Etapa 2 sem o modo piloto
   res := public.financeiro_resumo('2026-01-01','2026-12-31');
   v := v || case when (res->>'entrou')::numeric=953 and (res->>'aVencerTotal')::numeric=352 and (res->>'devendo')::numeric=0 then 'OK ' else 'FALHA ' end || 'base_igual_etapa1; ';
   v := v || case when public.financeiro_dia_util_anterior('2026-12-27')='2026-12-26' and public.financeiro_dia_util_anterior('2026-12-25')='2026-12-24' and public.financeiro_dia_util_anterior('2027-01-03')='2027-01-02' then 'OK ' else 'FALHA ' end || 'dia_util_anterior; ';
@@ -61,6 +62,7 @@ end $t$;
 do $t$
 declare v text := ''; ev uuid; p jsonb; r jsonb; n int; w uuid; av uuid; agora timestamptz := now(); emp uuid := '9fe00000-0000-4000-8000-000000000001'; uni uuid := '9fc00000-0000-4000-8000-000000000001'; wam text := 'wamid.TESTE1234567890';
 begin
+  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados';  -- regressão da Etapa 2 sem o modo piloto
   update public.clientes set whatsapp='(11) 99999-0001' where id='CLI-990001';
   update public.mensageria_destinatarios set telefone='+5511999990001' where cliente_id='CLI-990001';
   insert into mensageria_interna.whatsapp_comercial_config(empresa_id,unidade_id,ativo,inicio_operacao) values (emp,uni,true,'2026-01-01');

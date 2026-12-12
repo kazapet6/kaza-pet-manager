@@ -28,6 +28,14 @@ Botão de resposta rápida (só 1): **Falar com a equipe**
 
 Observações para criar no painel da Meta: categoria **Utilidade**; no painel as variáveis viram {{1}}, {{2}}… na mesma ordem acima; os botões são do tipo **Resposta rápida** (não "Chamada" nem "URL"). Exemplos de preenchimento: nome "Maria", valor "R$ 176,00", quantidade "2", data "26/12/2026".
 
+### cobranca_resposta_recebida  (resposta automática quando o cliente clica em um dos botões)
+
+Categoria: **Utilidade** · Idioma: **pt_BR** · **SEM botões** · NÃO foi enviado à Meta (o dono decide quando).
+```
+Olá, {{NOME_CLIENTE}}! Recebemos sua resposta sobre a cobrança. Nossa equipe vai entrar em contato com você.
+```
+Usa só o nome do cliente (no painel da Meta vira {{1}}). Vale 1 vez por clique; a regra nasce DESLIGADA.
+
 ## 2) O que ainda falta para poder LIGAR (não foi feito nesta etapa)
 1. **Vincular o modelo aprovado à regra.** O editor da Mensageria hoje só vincula modelos que ele mesmo criou e que não têm botões. Falta ensinar o editor (ou criar uma tela própria) a vincular um modelo com botões. Sem isso a regra não consegue ser ligada.
 2. **Resposta automática de confirmação** ("Recebemos sua resposta. Nossa equipe vai entrar em contato.") dentro das 24 h: o clique já é registrado (aviso + pausa), e o aviso fica marcado como "resposta pendente", mas o envio dessa frase pelo robô de mensagens ainda não foi ligado.
