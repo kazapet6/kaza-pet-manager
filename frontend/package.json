@@ -16,6 +16,7 @@
     "test:financeiro": "node --experimental-strip-types src/financeiro/testesFinanceiro.ts",
     "test:cobranca-financeiro": "node --experimental-strip-types src/financeiro/testesCobranca.ts",
     "test:piloto-editor-financeiro": "node --experimental-strip-types src/financeiro/testesPilotoEditor.ts",
+    "test:redesenho-financeiro": "node --experimental-strip-types src/financeiro/testesRedesenho.ts",
     "test:despesas-financeiro": "node --experimental-strip-types src/financeiro/testesDespesas.ts",
     "test:adicional-pacote": "node --experimental-strip-types src/pages/testesAdicionalPacote.ts",
     "test:novo-agendamento": "node --experimental-strip-types src/agenda/testesNovoAgendamento.ts",

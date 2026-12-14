@@ -33,7 +33,7 @@ await t('resolver sem retomar / retomar=false só resolve; retomar=true retoma a
   const c = montar(); assert.equal((await c.pedir({ acao: 'resolver', avisoId: AV, retomar: 'sim' })).status, 400); assert.equal(c.chamadas.length, 0)
 })
 await t('tela pergunta "Resolver e retomar cobrança" ou "Resolver e manter pausada"', () => {
-  const f = ler('./Financeiro.tsx')
+  const f = ler('./AReceber.tsx')
   assert.ok(f.includes('Resolver e retomar cobrança') && f.includes('Resolver e manter pausada') && f.includes('retomar: true') && f.includes('retomar: false'))
 })
 

@@ -5,6 +5,7 @@ declare v text := ''; u uuid := '11111111-1111-4111-8111-111111111111'; ev uuid;
   emp uuid := '9fe00000-0000-4000-8000-000000000001'; uni uuid := '9fc00000-0000-4000-8000-000000000001'; wam text := 'wamid.TESTE2B0001'; agora timestamptz := now();
   cic uuid; cli text; ev_resp uuid; novo uuid; old public.contrato_ciclos;
 begin
+  update public.financeiro_config set valor = 'true'::jsonb where financeiro_config.chave = 'cobranca_geral_ligada';  -- chave geral (nasce desligada)
   -- 1) Feriados
   v := v || case when (select count(*) from public.financeiro_feriados where (nome like 'Carnaval%' and extract(dow from data) in (1,2)) or (nome = 'Corpus Christi' and extract(dow from data) = 4)) = 6
        and not public.financeiro_eh_dia_de_cobranca('2026-02-17') and not public.financeiro_eh_dia_de_cobranca('2027-05-27') and public.financeiro_eh_dia_de_cobranca('2026-02-18')

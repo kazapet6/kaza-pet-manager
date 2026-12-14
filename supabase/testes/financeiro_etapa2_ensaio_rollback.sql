@@ -1,12 +1,13 @@
 -- ENSAIO (só HML): regras da cobrança, perdão, pausa, cliques. TUDO é desfeito no fim (raise exception).
 -- NOTA: o Bloco 1 foi reexecutado neste formato e passou (21 verificacoes). O Bloco 2 passou na versao longa (11 verificacoes); esta versao condensada dele ainda nao foi reexecutada.
+-- (O trecho do avulso usa a data de hoje do relógio do banco: não depende mais de o dia ser 12/12.)
 -- Resultado esperado: a mensagem de erro final lista "OK ..." para cada verificação e nenhum "FALHA".
 -- Usa os dados fictícios do HML: ciclos de "Pacote semanal II" com data âncora 26/12/2026 e 02/01/2027 (R$ 176 cada).
 -- Bloco 1: regras do dia, perdão e avulso. (Bloco 2, mais abaixo: consentimento, mensagem preparada e cliques.)
 do $t$
-declare v text := ''; g jsonb; ev uuid; a jsonb; n int; cic uuid; cli text; res jsonb; atd uuid; chave uuid := gen_random_uuid(); r1 jsonb;
+declare v text := ''; g jsonb; ev uuid; a jsonb; n int; cic uuid; cli text; res jsonb; atd uuid; hj date := (now() at time zone 'America/Sao_Paulo')::date; chave uuid := gen_random_uuid(); r1 jsonb;
 begin
-  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados';  -- regressão da Etapa 2 sem o modo piloto
+  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados'; update public.financeiro_config set valor = 'true'::jsonb where financeiro_config.chave = 'cobranca_geral_ligada';  -- regressão da Etapa 2 sem o modo piloto
   res := public.financeiro_resumo('2026-01-01','2026-12-31');
   v := v || case when (res->>'entrou')::numeric=953 and (res->>'aVencerTotal')::numeric=352 and (res->>'devendo')::numeric=0 then 'OK ' else 'FALHA ' end || 'base_igual_etapa1; ';
   v := v || case when public.financeiro_dia_util_anterior('2026-12-27')='2026-12-26' and public.financeiro_dia_util_anterior('2026-12-25')='2026-12-24' and public.financeiro_dia_util_anterior('2027-01-03')='2027-01-02' then 'OK ' else 'FALHA ' end || 'dia_util_anterior; ';
@@ -51,10 +52,10 @@ begin
   select count(*) into n from public.financeiro_perdas where valor=176 and dia=(now() at time zone 'America/Sao_Paulo')::date;
   v := v || case when n=1 then 'OK ' else 'FALHA ' end || 'perda_registrada; ';
   select a1.id into atd from public.atendimentos a1 where public.financeiro_pacote_045(a1.id) is null and a1.status not in ('concluido','cancelado') and not exists(select 1 from public.atendimento_recebimentos r where r.atendimento_id=a1.id) limit 1;
-  update public.atendimentos set status='concluido', concluido_em='2026-12-12 15:00Z', valor_calculado=50, valor_final=50 where id=atd;
-  v := v || case when (select count(*) from public.financeiro_dividas(null,'2026-12-12') where atendimento_id=atd and devendo and not cobrar_hoje)=1 and (select count(*) from public.financeiro_dividas(null,'2026-12-14') where atendimento_id=atd and cobrar_hoje)=1 then 'OK ' else 'FALHA ' end || 'avulso_cobra_no_dia_seguinte; ';
+  update public.atendimentos set status='concluido', valor_calculado=50, valor_final=50 where id=atd;
+  v := v || case when (select count(*) from public.financeiro_dividas(null,hj) where atendimento_id=atd and devendo and not cobrar_hoje)=1 and (select count(*) from public.financeiro_dividas(null,hj + 1) where atendimento_id=atd and cobrar_hoje)=1 then 'OK ' else 'FALHA ' end || 'avulso_cobra_no_dia_seguinte; ';
   r1 := public.financeiro_perdoar('11111111-1111-4111-8111-111111111111','avulso',atd,'serviço de cortesia combinado',gen_random_uuid());
-  v := v || case when r1->>'status'='ok' and (select count(*) from public.financeiro_dividas(null,'2026-12-14') where atendimento_id=atd)=0 then 'OK ' else 'FALHA ' end || 'perdao_avulso_zera_saldo; ';
+  v := v || case when r1->>'status'='ok' and (select count(*) from public.financeiro_dividas(null,hj + 1) where atendimento_id=atd)=0 then 'OK ' else 'FALHA ' end || 'perdao_avulso_zera_saldo; ';
   raise exception using message = 'ENSAIO 1: ' || v;
 end $t$;
 
@@ -62,7 +63,7 @@ end $t$;
 do $t$
 declare v text := ''; ev uuid; p jsonb; r jsonb; n int; w uuid; av uuid; agora timestamptz := now(); emp uuid := '9fe00000-0000-4000-8000-000000000001'; uni uuid := '9fc00000-0000-4000-8000-000000000001'; wam text := 'wamid.TESTE1234567890';
 begin
-  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados';  -- regressão da Etapa 2 sem o modo piloto
+  update public.financeiro_config set valor = 'false'::jsonb where financeiro_config.chave = 'piloto_somente_liberados'; update public.financeiro_config set valor = 'true'::jsonb where financeiro_config.chave = 'cobranca_geral_ligada';  -- regressão da Etapa 2 sem o modo piloto
   update public.clientes set whatsapp='(11) 99999-0001' where id='CLI-990001';
   update public.mensageria_destinatarios set telefone='+5511999990001' where cliente_id='CLI-990001';
   insert into mensageria_interna.whatsapp_comercial_config(empresa_id,unidade_id,ativo,inicio_operacao) values (emp,uni,true,'2026-01-01');

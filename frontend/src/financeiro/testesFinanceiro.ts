@@ -87,6 +87,6 @@ await t('somente leitura: nada grava; banco só aceita o serviço; tela substitu
   assert.ok(sql.includes("c.situacao_financeira = 'pendente' and ct.status = 'ativo'") && sql.includes("coalesce(af.isento, false) = false") && sql.includes("a.status = 'concluido'"))
   assert.ok(/drop function if exists public\.financeiro_resumo\(date, date\)/.test(rollback))
   for (const f of ['../../../supabase/functions/financeiro-resumo/handler.ts', '../../../supabase/functions/financeiro-resumo/index.ts', './clienteFinanceiro.ts', './Financeiro.tsx']) assert.ok(!/\.\s*(insert|update|delete|upsert)\s*\(/.test(ler(f)), f)
-  assert.ok(!ler('../App.tsx').includes('está em construção') && ler('../App.tsx').includes('<Financeiro onAbrir'))
+  assert.ok(!ler('../App.tsx').includes('está em construção') && ler('../App.tsx').includes('<Financeiro pagina='))
 })
 console.log(`${n} testes do Financeiro aprovados.`)

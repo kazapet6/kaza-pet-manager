@@ -160,10 +160,10 @@ await t('segurança: só o servidor executa; tabelas com RLS; sem acesso de anon
   assert.match(edge, /signInWithPassword/); assert.match(edge, /creditos_admin === true/); assert.equal(/console\./.test(edge), false, 'não registrar nada (senha)')
 })
 await t('tela: botão Perdoar com confirmação mostrando cliente e valor, senha escondida, nada guardado no navegador', () => {
-  const tela = ler('./Financeiro.tsx')
-  assert.match(tela, /Perdoar dívida/); assert.match(tela, /type="password"/); assert.match(tela, /perdao\.cliente/); assert.match(tela, /moeda\(perdao\.saldo\)/)
+  const tela = ler('./AReceber.tsx') + ler('./PerdoarModal.tsx')
+  assert.match(tela, /Perdoar dívida/); assert.match(tela, /type="password"/); assert.match(tela, /devedor\.cliente/); assert.match(tela, /Perdoar \{moeda\(devedor\.saldo\)/)
   assert.equal(/localStorage|sessionStorage/.test(tela), false)
-  assert.match(tela, /Prévia da cobrança de hoje/); assert.match(tela, /Avisos dos clientes/); assert.match(tela, /Retomar cobrança/); assert.match(tela, /Marcar como resolvido/)
+  assert.match(ler('./Cobranca.tsx'), /Prévia de hoje/); assert.match(tela, /Avisos dos clientes/); assert.match(tela, /Retomar cobrança/); assert.match(tela, /Resolver e retomar cobrança/)
 })
 await t('desenho antigo continua desligado: nada novo toca em CLIENTE_ENTROU_INADIMPLENCIA nem na config antiga', () => {
   assert.equal(/CLIENTE_ENTROU_INADIMPLENCIA|whatsapp_cobranca_config/.test(sql), false)

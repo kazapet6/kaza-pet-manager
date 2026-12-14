@@ -80,3 +80,22 @@ export function lerBusca(d: unknown): ClienteBusca[] | null {
   for (const x of o.clientes as Record<string, unknown>[]) { if (!x || typeof x.clienteId !== 'string' || typeof x.nome !== 'string') return null; r.push({ clienteId: x.clienteId, nome: x.nome, liberado: x.liberado === true }) }
   return r
 }
+
+/** Quantidade de dívidas vencidas para a bolinha do menu. Falha silenciosa: sem número, a bolinha some. */
+export async function contarDevendo(): Promise<number | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('financeiro-acoes', { body: { acao: 'devendo_contagem' } })
+    const q = (data as { status?: string; quantidade?: unknown } | null)?.quantidade
+    return error || (data as { status?: string } | null)?.status !== 'ok' || typeof q !== 'number' ? null : q
+  } catch { return null }
+}
+
+/** Chamada genérica de leitura/ação do redesenho (A receber, Cobrança automática, DRE em série). Devolve a resposta crua. */
+export async function chamarFinanceiro(corpo: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase.functions.invoke('financeiro-acoes', { body: corpo })
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status
+    throw new Error(status === 403 ? 'Somente administrador pode usar o financeiro.' : status === 401 ? 'Entre novamente para continuar.' : 'Não foi possível concluir a ação.')
+  }
+  return data
+}

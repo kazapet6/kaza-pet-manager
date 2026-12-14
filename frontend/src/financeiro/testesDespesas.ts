@@ -97,8 +97,8 @@ await t('migration: nunca apaga, só o servidor acessa, DRE usa a mesma fonte e 
 })
 await t('telas: abas Despesas e DRE existem e a visão geral continua', () => {
   const f = ler('./Financeiro.tsx'), d = ler('./Despesas.tsx')
-  assert.match(f, /Visão geral/); assert.match(f, /DespesasTela/); assert.match(f, /DreTela/)
-  assert.match(d, /Marcar como paga/); assert.match(d, /Anular/); assert.match(d, /Despesas a pagar \(fora do resultado\)/); assert.match(d, /Mostrar anuladas/)
+  assert.match(ler('./Resumo.tsx'), /Resultado do mês/); assert.match(f, /DespesasTela/); assert.match(f, /DreTela/)
+  assert.match(d, /Marcar como paga/); assert.match(d, /Anular/); assert.match(d, /Fora do resultado/); assert.match(d, /Mostrar anuladas/)
   assert.doesNotMatch(d, /\.delete\(|from\('financeiro_/)
 })
 console.log(`${n} testes de despesas e DRE aprovados.`)

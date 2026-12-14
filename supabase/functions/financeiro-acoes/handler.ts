@@ -80,6 +80,32 @@ export function criarHandlerAcoes(d: Deps, origens: ReadonlySet<string>) {
         if ((b.id != null && !uuid(b.id)) || typeof b.nome !== "string" || (b.ativa != null && typeof b.ativa !== "boolean")) return invalido()
         return json(200, await d.executar("financeiro_categoria_salvar", { p_usuario: user.id, p_id: b.id ?? null, p_nome: b.nome, p_ativa: b.ativa ?? null }), cors)
       }
+      // ---- Redesenho: leituras e chave geral da cobrança ----
+      const LEITURAS: Record<string, string> = { devendo_contagem: "financeiro_devendo_contagem", a_receber: "financeiro_a_receber", perdoadas: "financeiro_perdoadas", cobranca_painel: "financeiro_cobranca_painel" }
+      if (typeof b.acao === "string" && LEITURAS[b.acao]) return json(200, await d.executar(LEITURAS[b.acao], {}), cors)
+      if (b.acao === "dre_serie") {
+        if (!dia(b.mes)) return invalido()
+        return json(200, await d.executar("financeiro_dre_serie", { p_mes: b.mes }), cors)
+      }
+      if (b.acao === "cobranca_historico") {
+        const dias = b.dias === undefined ? 30 : b.dias
+        const res = b.resultado === undefined || b.resultado === "" ? null : b.resultado
+        if (typeof dias !== "number" || !Number.isInteger(dias) || dias < 1 || dias > 365) return invalido()
+        if (res !== null && !["lida", "entregue", "enviada", "falhou", "nao_enviada", "incerta", "aguardando"].includes(res as string)) return invalido()
+        return json(200, await d.executar("financeiro_cobranca_historico", { p_dias: dias, p_resultado: res }), cors)
+      }
+      if (b.acao === "cobranca_geral") {
+        if (typeof b.ligado !== "boolean") return invalido()
+        return json(200, await d.executar("financeiro_cobranca_geral_definir", { p_usuario: user.id, p_ligado: b.ligado }), cors)
+      }
+      if (b.acao === "cobranca_regra") {
+        if (typeof b.ligada !== "boolean" || !["COBRANCA_PACOTE_LEMBRETE", "COBRANCA_PACOTE_VENCIMENTO", "COBRANCA_DIVIDA_DIARIA", "COBRANCA_RESPOSTA_RECEBIDA"].includes(b.evento as string)) return invalido()
+        return json(200, await d.executar("financeiro_cobranca_regra_definir", { p_usuario: user.id, p_evento: b.evento, p_ligada: b.ligada }), cors)
+      }
+      if (b.acao === "feriado_definir") {
+        if (typeof b.ligado !== "boolean") return invalido()
+        return json(200, await d.executar("financeiro_feriado_definir", { p_usuario: user.id, p_ligado: b.ligado }), cors)
+      }
       // ---- Modo piloto: lista de clientes liberados para receber cobrança automática ----
       if (b.acao === "liberados_listar") return json(200, await d.executar("financeiro_liberados_listar", {}), cors)
       if (b.acao === "clientes_buscar") {
