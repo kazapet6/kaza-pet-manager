@@ -113,6 +113,8 @@ function App() {
     ? identidadeUsuario.charAt(0).toUpperCase()
     : 'A'
 
+  // Telas do Financeiro começam direto no título delas (sem "Painel • … / Olá, e-mail / data").
+  const ehTelaFinanceiro = paginaAtual.startsWith('financeiro')
   const nomePagina =
     paginaAtual === 'mensageria' ? 'Mensageria' : paginaAtual === 'importacao' ? 'Configurações • Importação de dados' : paginaAtual === 'agenda'
       ? 'Agenda'
@@ -323,10 +325,10 @@ function App() {
       </aside>
 
       <main className={paginaAtual === 'agenda' ? 'dashboard dashboard-agenda' : 'dashboard'}>
-        <header className="topbar">
+        <header className={ehTelaFinanceiro ? 'topbar topbar-compacta' : 'topbar'}>
           {paginaAtual === 'agenda' ? (
             <h1 className="kpm-agenda-titulo"><IconeAgenda nome="calendario" />Agenda</h1>
-          ) : (
+          ) : ehTelaFinanceiro ? null : (
             <div>
               <p className="breadcrumb">Painel • {nomePagina}</p>
               <h1>Olá, {identidadeUsuario}!</h1>

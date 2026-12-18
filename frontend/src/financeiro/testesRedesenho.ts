@@ -165,6 +165,24 @@ await t('cobrança: tela tem chave geral com confirmação, checklist, 4 interru
   const cb = ler('./cobranca.ts'); assert.ok(cb.includes('Ligado: só clientes liberados'))
 })
 
+
+// ---- Ajustes visuais (A1 e A2)
+await t('A1: telas do Financeiro começam direto no título (sem "Painel • … / Olá, e-mail / data")', () => {
+  const app = ler('../App.tsx').replace(/\r\n/g, '\n')
+  assert.ok(app.includes("const ehTelaFinanceiro = paginaAtual.startsWith('financeiro')"))
+  assert.ok(app.includes(": ehTelaFinanceiro ? null : ("), 'o bloco do "Olá" não pode aparecer no Financeiro')
+  assert.ok(app.includes("className={ehTelaFinanceiro ? 'topbar topbar-compacta' : 'topbar'}"))
+  for (const tela of ['Resumo', 'AReceber', 'Despesas', 'Cobranca', 'Entradas']) assert.ok(!/Olá,\s*\{/.test(ler('./' + tela + '.tsx')), tela + ' não deve ter saudação')
+  assert.ok(menuPaginasFinanceiro().every(id => id.startsWith('financeiro')))
+})
+await t('A2: nome do grupo do menu em uma linha só, alinhado à esquerda (inclui "Vendas e dinheiro")', () => {
+  const css = ler('../App.css').replace(/\r\n/g, '\n')
+  const bloco = css.slice(css.lastIndexOf('.menu-secao-titulo { justify-content'))
+  assert.ok(/justify-content: flex-start/.test(bloco) && /text-align: left/.test(bloco) && /white-space: nowrap/.test(bloco))
+  assert.ok(montarMenu(todos).some(s => s.titulo === 'Vendas e dinheiro'))
+})
+function menuPaginasFinanceiro() { return paginasDoMenu(todos).filter(id => id.includes('financeiro')) }
+
 // ---- Servidor (handler) das ações novas
 function montar(admin = true) {
   const chamadas: { rpc: string; args: Record<string, unknown> }[] = []

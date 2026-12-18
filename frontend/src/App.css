@@ -2668,3 +2668,8 @@ button.perigo { background: #b3392b; color: #fff; }
   .financeiro-grafico { gap: 4px; }
   .acoes-linha { white-space: normal; }
 }
+
+/* Ajustes visuais: Financeiro sem cabeçalho "Olá"; nome do grupo do menu em uma linha, alinhado à esquerda */
+.topbar.topbar-compacta { justify-content: flex-end; margin-bottom: 8px; min-height: 0; }
+.menu-secao-titulo { justify-content: flex-start; text-align: left; gap: 8px; white-space: nowrap; letter-spacing: .06em; font-size: .68rem; padding-left: 12px; padding-right: 12px; }
+.menu-secao-titulo > span:first-child { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; }
