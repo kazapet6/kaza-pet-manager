@@ -221,7 +221,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const aviso = avisoSaldo({ ehPacote, troca: trocaServicos, novoTotal, recebido })
   const faltaBase = faltaParaConfirmar({ funcionarioId: funcionarioResponsavelId, taxiFinal, cicloId, dataEscolhida, carregando, temOpcao: Boolean(opcao), temVersoes: Boolean(versoes),
     calculandoValor: (Boolean(adicionalId) && originalAdicional === null) || (trocaServicos && novoTotal === null) || (ehPacote && pulosUsados === null) })
-  const falta = faltaBase || (modoAd && !mudouAlgo ? 'Marque ou retire um adicional.' : '') || (ehPulo && motivoPulo.trim().length < 3 ? 'Informe o motivo do pulo.' : '')
+  const falta = (modoAd && !mudouAlgo ? 'Marque ou retire um adicional.' : '') || faltaBase || (ehPulo && motivoPulo.trim().length < 3 ? 'Informe o motivo do pulo.' : '')
   const valorDigitado = valorAdicional.trim() ? Number(valorAdicional.replace(',', '.')) : originalAdicional
   const quando = taxiFinal ? (ciclo?.nome ?? 'escolha o ciclo') : opcao ? minutos(opcao.horarioApresentado) : 'escolha o horário'
   const resumo = resumoRemarcacao({
