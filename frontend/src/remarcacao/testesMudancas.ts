@@ -67,35 +67,34 @@ await teste('ensaio do banco cobre sem TaxiDog, pacote, troca com pagamento maio
   for (const marca of ['A ok', 'B ok', 'C ok', 'D ok', 'E ok', 'saldo registrado', 'pagamento de 80 intacto']) assert.ok(ensaio.includes(marca), marca)
   assert.match(ensaio, /raise exception 'ENSAIO_OK/)
 })
-// Tela
-await teste('passo 1 reaproveita a escolha de serviços do Novo agendamento, já com o atendimento marcado', () => {
-  assert.match(modal, /import \{[^}]*EtapaServicos[^}]*\} from '\.\/NovoAgendamentoModal\.tsx'/)
+// Tela (tela unica; a logica de tela fica em agenda/remarcarUmaTela.ts)
+const logica = ler('../agenda/remarcarUmaTela.ts')
+await teste('tela única: serviços do atendimento já marcados e escolha na mesma janela', () => {
   assert.match(modal, /useState<string\[\]>\(\(\) => atendimento\.servicos\.map\(item => item\.servicoId\)\)/)
-  assert.match(modal, /useState\(true\)/)
-  assert.match(modal, /creditoServicoIds=\{contratadosIds\}/)
+  assert.doesNotMatch(modal, /passoServicos|setRevisao|EtapaServicos/)
 })
-await teste('tela: TaxiDog marcado por padrão e dá para desmarcar; sem TaxiDog some o passo do ciclo', () => {
-  assert.match(modal, /TaxiDog \(buscar e levar o pet\)/)
+await teste('tela: TaxiDog ligado por padrão (interruptor) e dá para desligar; desligado some a escolha do ciclo', () => {
   assert.match(modal, /const \[mantemTaxi, setMantemTaxi\] = useState\(true\)/)
-  assert.match(modal, /const taxiFinal = taxiOriginal && mantemTaxi/)
-  assert.match(modal, /\{taxiFinal \? <div className="novo-ciclos">/)
+  assert.match(modal, /role="switch"/)
+  assert.match(modal, /\{taxiFinal\n?\s*\? <div className="rm-ciclos"/)
   assert.match(modal, /modalidade: taxiFinal \? 'taxidog' : 'sem_transporte'/)
 })
 await teste('tela: só manda os campos novos quando houve mudança', () => {
   assert.match(modal, /\.\.\.\(removerTaxi \? \{ removerTaxidog: true as const \} : \{\}\)/)
   assert.match(modal, /\.\.\.\(trocaServicos \? \{ servicoIds: servicoIdsSel/)
 })
-await teste('tela: revisão mostra ANTES e DEPOIS (serviços, transporte, valor, quando, funcionário)', () => {
-  for (const t of ['ANTES', 'DEPOIS', 'Serviços:', 'Transporte:', 'Valor:', 'Quando:', 'Funcionário:']) assert.ok(modal.includes(t), t)
+await teste('tela: resumo no rodapé mostra de → para, transporte, serviços e valor (sem tela de revisão)', () => {
+  for (const t of ['Com TaxiDog', 'Sem TaxiDog', 'Serviços:', 'valor ', '(não muda)']) assert.ok(logica.includes(t), t)
+  assert.ok(!modal.includes('Revisar remarcação'))
 })
 await teste('tela: avisa quando já foi recebido mais que o novo valor, sem estorno automático', () => {
-  assert.match(modal, /saldoPago > 0/)
-  assert.match(modal, /não devolve nada sozinho/)
-  assert.match(modal, /Os pagamentos já feitos não são alterados/)
+  assert.match(logica, /!\(p\.recebido > p\.novoTotal\)/)
+  assert.match(logica, /Nada é devolvido sozinho/)
+  assert.match(logica, /Sobram/)
 })
 await teste('tela: pacote muda só adicionais, um por vez, e não mistura com tirar TaxiDog', () => {
-  assert.match(modal, /Mude um adicional por vez/)
-  assert.match(modal, /Tire o TaxiDog e mude adicionais em remarcações separadas/)
+  assert.match(logica, /Mude um adicional por vez/)
+  assert.match(logica, /Tire o TaxiDog e mude adicionais em remarcações separadas/)
 })
 await teste('há um único ponto de entrada do Remarcar (Agenda) e todos usam a mesma tela', () => {
   const agenda = ler('../pages/Agenda.tsx')

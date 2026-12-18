@@ -22,6 +22,7 @@
     "test:novo-agendamento": "node --experimental-strip-types src/agenda/testesNovoAgendamento.ts",
     "test:status-atendimento": "node --experimental-strip-types src/statusAtendimento/testes.ts",
     "test:pulo-dia-escolhido": "node --experimental-strip-types src/remarcacao/testesPuloDiaEscolhido.ts",
+    "test:remarcar-uma-tela": "node --experimental-strip-types src/agenda/testesRemarcarUmaTela.ts",
     "test:ajustes-visuais": "node --experimental-strip-types src/agenda/testesAjustesVisuais.ts",
     "test:remarcar-mudancas": "node --experimental-strip-types src/remarcacao/testesMudancas.ts",
     "test:remarcacao": "node --experimental-strip-types src/remarcacao/testes.ts",
