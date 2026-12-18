@@ -14,10 +14,16 @@ export type RemarcacaoIntent = {
   readonly versaoOcupacaoConsultada: number
   readonly removerAdicionalId?: string
   readonly adicional?: { readonly servicoId: string; readonly valor: number; readonly original: number }
+  /** Tirar o TaxiDog deste atendimento (so vale com modalidade 'sem_transporte'). */
+  readonly removerTaxidog?: true
+  /** Lista completa de servicos escolhidos (so atendimento avulso). Ausente = servicos como estao. */
+  readonly servicoIds?: readonly string[]
+  /** Valor total que a tela mostrou ao dono; o servidor recusa se o calculo for diferente. */
+  readonly totalEsperado?: number
 }
 
 export type RemarcacaoResposta =
-  | { status: 'remarcado'; codigo: 'REMARCADO'; atendimentoId: string; grupoAgendamentoId: string; funcionarioResponsavelId: string; dataOperacional: string; horarioConfirmado: number; conclusaoPrevista: number; versaoOcupacao: number; reutilizadoPorIdempotencia: boolean }
+  | { status: 'remarcado'; codigo: 'REMARCADO'; valorAntes?: number; valorDepois?: number; totalRecebido?: number; saldoADevolver?: number; atendimentoId: string; grupoAgendamentoId: string; funcionarioResponsavelId: string; dataOperacional: string; horarioConfirmado: number; conclusaoPrevista: number; versaoOcupacao: number; reutilizadoPorIdempotencia: boolean }
   | { status: 'disponibilidade_alterada'; codigo: 'HORARIO_INDISPONIVEL' | 'CICLO_TAXIDOG_INVALIDO'; mensagem: string; versaoOcupacaoAtual: number }
   | { status: 'configuracao_alterada'; codigo: 'CONFIGURACAO_ALTERADA'; mensagem: string; versaoConfiguracaoAtual: number }
   | { status: 'conflito'; codigo: 'ATENDIMENTO_ALTERADO' | 'IDEMPOTENCIA_CONFLITANTE'; mensagem: string }
@@ -32,6 +38,10 @@ export function lerRemarcacaoIntent(valor: unknown): RemarcacaoIntent | null {
   if (removerAdicionalId !== undefined && (!uuid(texto(removerAdicionalId)) || adicional !== undefined)) return null
   if (adicional !== undefined && (!registro(adicional) || !uuid(texto(adicional.servicoId))
     || !precoValido(adicional.valor) || !precoValido(adicional.original))) return null
+  const servicoIds = valor.servicoIds
+  if (servicoIds !== undefined && (!Array.isArray(servicoIds) || servicoIds.length < 1 || servicoIds.length > 20 || !servicoIds.every((id) => uuid(texto(id))) || new Set(servicoIds).size !== servicoIds.length)) return null
+  if (valor.removerTaxidog !== undefined && valor.removerTaxidog !== true) return null
+  if (valor.totalEsperado !== undefined && !precoValido(valor.totalEsperado)) return null
   const intencao: RemarcacaoIntent = {
     chaveIdempotencia: texto(valor.chaveIdempotencia), atendimentoId: texto(valor.atendimentoId),
     grupoAgendamentoIdEsperado: texto(valor.grupoAgendamentoIdEsperado), statusEsperado: status!,
@@ -44,11 +54,20 @@ export function lerRemarcacaoIntent(valor: unknown): RemarcacaoIntent | null {
     versaoOcupacaoConsultada: Number(valor.versaoOcupacaoConsultada),
     ...(removerAdicionalId !== undefined ? { removerAdicionalId: texto(removerAdicionalId) } : {}),
     ...(adicional ? { adicional: { servicoId: texto(adicional.servicoId), valor: Number(adicional.valor), original: Number(adicional.original) } } : {}),
+    ...(valor.removerTaxidog === true ? { removerTaxidog: true as const } : {}),
+    ...(servicoIds !== undefined ? { servicoIds: (servicoIds as unknown[]).map(texto) } : {}),
+    ...(valor.totalEsperado !== undefined ? { totalEsperado: Number(valor.totalEsperado) } : {}),
   }
   return modalidade && status && validarRemarcacaoIntent(intencao) ? intencao : null
 }
 
 export function validarRemarcacaoIntent(item: RemarcacaoIntent) {
+  const mudancas = item.removerTaxidog === true || item.servicoIds !== undefined
+  if (item.removerTaxidog === true && item.modalidade !== 'sem_transporte') return false
+  if (item.servicoIds !== undefined && (item.removerAdicionalId !== undefined || item.adicional !== undefined)) return false
+  if (item.removerTaxidog === true && (item.removerAdicionalId !== undefined || item.adicional !== undefined)) return false
+  if (item.totalEsperado !== undefined && item.servicoIds === undefined) return false
+  void mudancas
   return (item.removerAdicionalId === undefined || (uuid(item.removerAdicionalId) && item.adicional === undefined))
     && uuid(item.chaveIdempotencia) && uuid(item.atendimentoId)
     && uuid(item.grupoAgendamentoIdEsperado) && Boolean(Date.parse(item.inicioOperacionalEsperado))

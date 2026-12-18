@@ -38,14 +38,19 @@ export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, ad
     return { status: 'conflito', codigo: 'ATENDIMENTO_ALTERADO', mensagem: 'O atendimento foi alterado desde a abertura da remarcacao.' }
   }
   const modalidadeAtual = String(grupo.modalidade) === 'taxidog' ? 'taxidog' : 'sem_transporte'
-  if (modalidadeAtual !== intencao.modalidade) return invalida('A modalidade original deve ser preservada.')
+  const tiraTaxidog = intencao.removerTaxidog === true
+  if (tiraTaxidog ? !(modalidadeAtual === 'taxidog' && intencao.modalidade === 'sem_transporte') : modalidadeAtual !== intencao.modalidade) return invalida('A modalidade original deve ser preservada.')
   const servicosResposta = await admin.from('atendimento_servicos').select('id, servico_id, origem, adicional_pacote').eq('atendimento_id', intencao.atendimentoId).eq('ativo', true)
   if (servicosResposta.error) throw servicosResposta.error
   const servicos = (servicosResposta.data ?? []) as unknown as Linha[]
   const removido = intencao.removerAdicionalId ? servicos.find(item => item.id === intencao.removerAdicionalId && item.adicional_pacote === true && item.origem === 'solicitado') : null
   if (intencao.removerAdicionalId && (!removido || !operadorId)) return invalida('Escolha um adicional válido e não pago.')
-  const restantes = servicos.filter(item => item.id !== removido?.id)
-  const solicitados = restantes.filter((item) => item.origem === 'solicitado').map((item) => String(item.servico_id))
+  const trocaServicos = intencao.servicoIds !== undefined && (intencao.servicoIds.length !== servicos.filter(item => item.origem === 'solicitado').length
+    || intencao.servicoIds.some(id => !servicos.some(item => item.origem === 'solicitado' && String(item.servico_id) === id)))
+  if (trocaServicos && (removido || intencao.adicional)) return invalida('Faça uma mudança de cada vez.')
+  if (tiraTaxidog && (removido || intencao.adicional)) return invalida('Tire o TaxiDog e mude adicionais em remarcações separadas.')
+  let restantes = servicos.filter(item => item.id !== removido?.id)
+  const solicitados = trocaServicos ? [...intencao.servicoIds!] : restantes.filter((item) => item.origem === 'solicitado').map((item) => String(item.servico_id))
   const adicional = intencao.adicional
   if (adicional && servicos.some(item => item.servico_id === adicional.servicoId)) return invalida('Esse serviço já está no atendimento.')
   if (adicional) solicitados.push(adicional.servicoId)
@@ -60,7 +65,30 @@ export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, ad
   }
   const opcao = resultado.opcoes[0]
   if (!opcao) return { status: 'disponibilidade_alterada', codigo: intencao.modalidade === 'taxidog' ? 'CICLO_TAXIDOG_INVALIDO' : 'HORARIO_INDISPONIVEL', mensagem: resultado.motivos[0] ?? 'A nova programacao nao esta mais disponivel.', versaoOcupacaoAtual: versaoOcupacao }
+  let servicosNovos: Record<string, unknown>[] = []
+  let servicosRemover: string[] = []
+  if (trocaServicos) {
+    // Mantem as linhas dos servicos que continuam; cria as novas; retira as que sairam. Dependencias novas ainda nao sao suportadas.
+    const finais = new Set(opcao.servicos.map(item => item.id))
+    restantes = servicos.filter(item => finais.has(String(item.servico_id)))
+    servicosRemover = servicos.filter(item => !finais.has(String(item.servico_id))).map(item => String(item.id))
+    const existentes = new Set(servicos.map(item => String(item.servico_id)))
+    const criar = opcao.servicos.filter(item => !existentes.has(item.id))
+    if (criar.some(item => item.origem !== 'solicitado')) return invalida('Este serviço depende de outro serviço. Para trocar, cancele e agende de novo.')
+    const dadosPreco = await carregarDadosPrecificacaoComCliente(entrada.petId, admin)
+    try {
+      const calculados = calcularPrecificacao(dadosPreco.pet, criar, dadosPreco.dados).servicos
+      servicosNovos = criar.map(item => {
+        const preco = calculados.find(c => c.servicoId === item.id)!
+        return { id: crypto.randomUUID(), servicoId: item.id, nome: preco.servicoNome, original: preco.valorCalculado, precoBase: preco.precoBaseSnapshot, acrescimos: preco.acrescimos }
+      })
+    } catch (erro) {
+      if (erro instanceof ErroCadastroPetIncompleto) return { status: 'invalido', codigo: 'CADASTRO_PET_INCOMPLETO', mensagem: erro.message, campos: erro.campos }
+      throw erro
+    }
+  }
   const mapa = new Map(restantes.map((item) => [String(item.servico_id), String(item.id)]))
+  for (const novo of servicosNovos) mapa.set(String(novo.servicoId), String(novo.id))
   let dadosAdicional: Record<string, unknown> | null = null
   if (adicional) {
     const extra = opcao.servicos.find(item => item.id === adicional.servicoId && item.origem === 'solicitado')
@@ -80,7 +108,10 @@ export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, ad
   }
   if (opcao.servicos.length !== mapa.size || opcao.servicos.some((item) => !mapa.has(item.id))) return invalida('Os servicos atuais nao correspondem ao plano recalculado.')
   const plano = montarPlanoRemarcacaoRpc(intencao, dados, opcao, mapa, hash)
-  const { data, error } = dadosAdicional
+  const mudanca = { removerTaxidog: tiraTaxidog, servicosNovos, servicosRemover, ...(intencao.totalEsperado !== undefined ? { totalEsperado: intencao.totalEsperado } : {}) }
+  const { data, error } = (tiraTaxidog || trocaServicos)
+    ? await admin.rpc('remarcar_com_mudancas_060', { p_plano: plano, p_mudanca: mudanca, p_servicos_esperados: servicos.map(item => item.id), p_operador: operadorId })
+    : dadosAdicional
     ? await admin.rpc('incluir_adicional_pacote_049', { p_plano: plano, p_adicional: dadosAdicional, p_servicos_esperados: servicos.map(item => item.id) })
     : removido
       ? await admin.rpc('remover_adicional_pacote_058', { p_plano: plano, p_adicional_id: removido.id, p_servicos_esperados: servicos.map(item => item.id), p_operador: operadorId })
@@ -92,7 +123,7 @@ export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, ad
 function traduzir(valor: unknown, opcao: ReturnType<typeof calcularDisponibilidade>['opcoes'][number] | null, modalidade: RemarcacaoIntent['modalidade']): RemarcacaoResposta {
   if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw new Error('Resposta invalida da RPC de remarcacao.')
   const item = valor as Linha
-  if (item.status === 'remarcado') return { status: 'remarcado', codigo: 'REMARCADO', atendimentoId: String(item.atendimentoId), grupoAgendamentoId: String(item.grupoAgendamentoId), funcionarioResponsavelId: String(item.funcionarioResponsavelId), dataOperacional: String(item.dataOperacional), horarioConfirmado: Number(item.horarioConfirmado ?? opcao?.horarioApresentado ?? 0), conclusaoPrevista: Number(item.conclusaoPrevista ?? opcao?.conclusaoPrevista ?? 0), versaoOcupacao: Number(item.versaoOcupacao), reutilizadoPorIdempotencia: Boolean(item.reutilizadoPorIdempotencia) }
+  if (item.status === 'remarcado') return { status: 'remarcado', codigo: 'REMARCADO', atendimentoId: String(item.atendimentoId), grupoAgendamentoId: String(item.grupoAgendamentoId), funcionarioResponsavelId: String(item.funcionarioResponsavelId), dataOperacional: String(item.dataOperacional), horarioConfirmado: Number(item.horarioConfirmado ?? opcao?.horarioApresentado ?? 0), conclusaoPrevista: Number(item.conclusaoPrevista ?? opcao?.conclusaoPrevista ?? 0), versaoOcupacao: Number(item.versaoOcupacao), reutilizadoPorIdempotencia: Boolean(item.reutilizadoPorIdempotencia), ...(item.valorAntes !== undefined ? { valorAntes: Number(item.valorAntes), valorDepois: Number(item.valorDepois), totalRecebido: Number(item.totalRecebido), saldoADevolver: Number(item.saldoADevolver) } : {}) }
   if (item.codigo === 'IDEMPOTENCIA_CONFLITANTE') return { status: 'conflito', codigo: 'IDEMPOTENCIA_CONFLITANTE', mensagem: String(item.mensagem) }
   if (item.codigo === 'ATENDIMENTO_ALTERADO') return { status: 'conflito', codigo: 'ATENDIMENTO_ALTERADO', mensagem: String(item.mensagem) }
   if (item.codigo === 'CONFIGURACAO_ALTERADA') return { status: 'configuracao_alterada', codigo: 'CONFIGURACAO_ALTERADA', mensagem: String(item.mensagem), versaoConfiguracaoAtual: Number(item.versaoConfiguracaoAtual ?? 0) }

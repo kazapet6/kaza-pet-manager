@@ -27,5 +27,5 @@ const edge=readFileSync(new URL('../../../supabase/functions/remarcar-atendiment
 const modal=readFileSync(new URL('../agenda/RemarcarAtendimentoModal.tsx',import.meta.url),'utf8')
 await teste('backend usa flags autoritativas e recalcula serviços restantes',()=>{assert.match(edge,/item\.adicional_pacote === true/);assert.match(edge,/restantes\.filter/);assert.match(edge,/new Map\(restantes\.map/);assert.match(edge,/remover_adicional_pacote_058/)})
 await teste('interface não confunde banho contratado com adicional',()=>assert.match(modal,/item\.adicionalPacote && !item\.contratado/))
-await teste('interface desmarca inclusão quando escolhe retirada',()=>assert.match(modal,/setRemoverId\(retirada\); setAdicionalId\(''\)/))
+await teste('interface manda um adicional por vez (inclui OU retira) no passo de serviços',()=>{assert.match(modal,/adicionalNovo = novos\[0\] \?\? ''; adicionalRetirado = retirados\[0\]\?\.id \?\? ''/);assert.match(modal,/Mude um adicional por vez/)})
 console.log(`${n} testes de retirada de adicional aprovados.`)

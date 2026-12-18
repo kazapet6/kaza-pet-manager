@@ -2673,3 +2673,14 @@ button.perigo { background: #b3392b; color: #fff; }
 .topbar.topbar-compacta { justify-content: flex-end; margin-bottom: 8px; min-height: 0; }
 .menu-secao-titulo { justify-content: flex-start; text-align: left; gap: 8px; white-space: nowrap; letter-spacing: .06em; font-size: .68rem; padding-left: 12px; padding-right: 12px; }
 .menu-secao-titulo > span:first-child { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+
+/* Remarcar com mudanca de servicos / sem TaxiDog */
+.remarcacao-passo-servicos { padding: 8px 4px 16px; }
+.remarcacao-taxidog { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding: 13px; border: 1px solid var(--color-border); border-radius: 15px; background: white; cursor: pointer; }
+.remarcacao-taxidog.selecionada { border-color: rgba(79, 125, 80, .4); background: var(--primary-soft); }
+.remarcacao-taxidog small { flex-basis: 100%; color: var(--color-muted, #6b7280); }
+.remarcacao-revisao > .remarcacao-antes-depois { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px; }
+.remarcacao-antes-depois article { padding: 14px; border: 1px solid var(--color-border); border-radius: 15px; background: white; }
+.remarcacao-antes-depois article:last-child { border-color: rgba(79, 125, 80, .4); background: var(--primary-soft); }
+.remarcacao-antes-depois ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+@media (max-width: 640px) { .remarcacao-revisao > .remarcacao-antes-depois { grid-template-columns: 1fr; } }
