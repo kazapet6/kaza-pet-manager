@@ -3,6 +3,7 @@ import { objeto, uuid, type IntencaoRenovacao, type RespostaRenovacao, type Prep
 import { validarDiaAncora } from '../_shared/contrato-venda.ts'
 import { materializarCiclo } from '../_shared/materializacao-ciclo.ts'
 import { planejarRenovacao } from './planejamento.ts'
+import { renovacaoAguardandoPagamento } from '../../../frontend/src/contratos/renovacaoSemPagamento.ts'
 type L = Record<string, unknown>
 type Assinador = { assinar(payload: L): Promise<PreparoRenovacao>; verificar(preparo: PreparoRenovacao): Promise<boolean> }
 type Deps = { planejar: typeof planejarRenovacao; materializar: typeof materializarCiclo }
@@ -67,12 +68,16 @@ export async function executarRenovacao(i: IntencaoRenovacao, usuarioId: string,
 
 export async function renovarAutomaticamente(cicloId: string, usuarioId: string, admin: SupabaseClient, assinador: Assinador) {
   const { data: ciclo, error } = await admin.from('contrato_ciclos')
-    .select('contrato_id,estado,situacao_financeira,dia_semana_pretendido,contratos(renovacao_automatica,timezone_snapshot,valor_contratado)')
+    .select('contrato_id,numero,estado,situacao_financeira,dia_semana_pretendido,contratos(renovacao_automatica,timezone_snapshot,valor_contratado)')
     .eq('id', cicloId).single()
   if (error) throw error
   const contrato = Array.isArray(ciclo.contratos) ? ciclo.contratos[0] : ciclo.contratos
-  if (!contrato?.renovacao_automatica || ciclo.estado !== 'concluido' ||
-    (Number(contrato.valor_contratado) > 0 && ciclo.situacao_financeira !== 'pago')) return
+  if (!contrato?.renovacao_automatica || ciclo.estado !== 'concluido') return
+  // Item 3: o ciclo anterior NÃO precisa estar pago. Só espera quando já há ciclos anteriores em atraso (limite em renovacaoSemPagamento.ts).
+  const horaCivil = new Intl.DateTimeFormat('sv-SE', { timeZone: contrato.timezone_snapshot }).format(new Date())
+  const { data: todos, error: erroTodos } = await admin.from('contrato_ciclos').select('numero,situacao_financeira,data_ancora_pretendida').eq('contrato_id', ciclo.contrato_id)
+  if (erroTodos) throw erroTodos
+  if (renovacaoAguardandoPagamento((todos ?? []).map(c => ({ numero: Number(c.numero), situacaoFinanceira: c.situacao_financeira, dataAncora: c.data_ancora_pretendida })), Number(ciclo.numero), horaCivil)) return
 
   const { data: recibo, error: erroRecibo } = await admin.from('contrato_renovacoes_idempotentes_043')
     .select('ciclo_sucessor_id,resposta').eq('ciclo_anterior_id', cicloId).maybeSingle()

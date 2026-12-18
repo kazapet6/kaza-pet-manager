@@ -9,7 +9,7 @@ const url=Deno.env.get('SUPABASE_URL'),anonKey=Deno.env.get('SUPABASE_ANON_KEY')
 if(!url||!anonKey||!serviceRoleKey)throw new Error('Configuração segura da Edge Function ausente.')
 const opcoes={auth:{persistSession:false,autoRefreshToken:false}}
 const auth=createClient(url,anonKey,opcoes),admin=createClient(url,serviceRoleKey,opcoes)
-const origens=criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS'))
+const origens=new Set([...criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS')), 'https://hml.kazapetcare.com.br'])
 const assinador=await criarAssinadorRenovacao(serviceRoleKey)
 Deno.serve(criarHandlerCreditos({
   validarToken:criarValidadorTokenCreditos(auth),

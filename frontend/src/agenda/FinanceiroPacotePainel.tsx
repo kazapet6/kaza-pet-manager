@@ -1,3 +1,4 @@
+import { AVISO_PAGAMENTO_PENDENTE_AGENDA } from '../contratos/renovacaoSemPagamento.ts'
 import { useEffect, useState } from 'react'
 import ReceberPacoteAntecipado from '../conclusaoAtendimento/ReceberPacoteAntecipado.tsx'
 import ReceberAdicionais from '../conclusaoAtendimento/ReceberAdicionais.tsx'
@@ -27,6 +28,7 @@ export default function FinanceiroPacotePainel({ atendimentoId }: { atendimentoI
     {erro ? <div className="agenda-financeiro-estado"><p role="alert">Não foi possível carregar os pagamentos.</p><button type="button" className="agenda-operacao-btn" onClick={() => { setErro(false); setTentativa(n => n + 1) }}>Tentar novamente</button></div>
       : !financeiro ? <p className="agenda-financeiro-carregando" role="status"><i className="agenda-status-spinner" aria-hidden="true"/>Carregando pagamentos...</p>
       : <div className="agenda-financeiro-itens">
+        {financeiro.saldo > 0 && !financeiro.isento && <p className="agenda-pagamento-pendente" role="status">{AVISO_PAGAMENTO_PENDENTE_AGENDA}</p>}
         <ReceberPacoteAntecipado atendimentoId={atendimentoId} inicial={financeiro}/>
         {financeiro.adicionais ? <ReceberAdicionais atendimentoId={atendimentoId} inicial={financeiro.adicionais} painelAgenda/> : <section className="agenda-financeiro-item"><h4>Serviços adicionais</h4><p className="agenda-financeiro-sem-adicionais">Nenhum adicional neste atendimento.</p></section>}
       </div>}

@@ -19,8 +19,8 @@ export async function processarPendencias(admin: SupabaseClient, assinador: Assi
       // Retoma materialização já confirmada pelo mesmo recibo, sem planejar uma nova renovação.
       const origem = atual?.estado === 'concluido' ? atual :
         atual?.estado === 'reservado' && atual.materializacao_estado !== 'materializado' ? anterior : undefined
-      if (origem?.estado !== 'concluido' ||
-          (Number(contrato.valor_contratado) > 0 && origem.situacao_financeira !== 'pago')) continue
+      // Item 3: o pagamento do ciclo anterior não impede mais; renovarAutomaticamente confere o limite de ciclos em atraso.
+      if (origem?.estado !== 'concluido') continue
       try {
         await renovarAutomaticamente(origem.id, origem.criado_por, admin, assinador)
         console.log(JSON.stringify({ evento: 'renovacao_pendente_verificada', cicloId: origem.id }))

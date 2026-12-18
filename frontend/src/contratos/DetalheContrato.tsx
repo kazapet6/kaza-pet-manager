@@ -1,3 +1,4 @@
+import AvisoRenovacaoAguardando from './AvisoRenovacaoAguardando.tsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
@@ -28,6 +29,7 @@ export default function DetalheContrato({ contrato, onClose, onAtualizar, focarA
     {nivel !== 'contrato' && <nav className="contrato-breadcrumb" aria-label="Navegação do contrato"><button type="button" onClick={voltar}>← {nivel === 'ciclo' ? `Contrato de ${contrato.petNome}` : nivel === 'servico' ? `Ciclo ${ciclo?.numero}` : servico?.nome}</button><span>Contrato <b>›</b> {contrato.petNome}{ciclo ? <><b>›</b> Ciclo {ciclo.numero}</> : null}{servico && ['servico', 'credito'].includes(nivel) ? <><b>›</b><IconeServico nome={servico.nome} compacto /> {servico.nome}</> : null}{credito && nivel === 'credito' ? <><b>›</b> {ordinal(credito.ordinal)} {credito.servicoNome}</> : null}</span></nav>}
     {estado === 'carregando' && <Estado titulo="Carregando…" texto="Buscando informações autoritativas do Contrato." />}
     {estado === 'erro' && <Estado titulo="Não foi possível carregar" texto={erro}><Button onClick={() => void (nivel === 'contrato' ? carregarResumo() : ciclo ? abrirCiclo(ciclo.id) : carregarResumo())}>Tentar novamente</Button></Estado>}
+    {estado === 'pronto' && nivel === 'contrato' && resumo && <AvisoRenovacaoAguardando contratoId={contrato.id} />}
     {estado === 'pronto' && nivel === 'contrato' && resumo && <NivelContrato contrato={contrato} resumo={resumo} abrirCiclo={abrirCiclo} />}
     {estado === 'pronto' && nivel === 'contrato' && resumo && resumo.ciclos.map(item => <RenovarContrato key={item.id} contratoId={contrato.id} cicloId={item.id} cicloNumero={item.numero} elegivel={item.elegivelRenovacao} aposRenovacao={async () => { await carregarResumo(); await onAtualizar?.() }} />)}
     {estado === 'pronto' && nivel === 'contrato' && resumo && <AcoesAdministrativas contratoId={contrato.id} status={contrato.status} petNome={contrato.petNome} onAtualizar={async () => { await carregarResumo(); await onAtualizar?.() }} onFechar={onClose} focar={focarAcoes} />}

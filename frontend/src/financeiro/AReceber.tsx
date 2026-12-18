@@ -1,3 +1,4 @@
+import { AVISO_RENOVACAO_AGUARDANDO, dividasComRenovacaoAguardando } from '../contratos/renovacaoSemPagamento.ts'
 import { useCallback, useEffect, useState } from 'react'
 import { chamarFinanceiro, executarAcaoFinanceiro } from './clienteFinanceiro.ts'
 import { ROTULO_BOTAO, ROTULO_COBRANCA, ROTULO_ORIGEM, dataHoraBR, filtrarPorBusca, lerAReceber, lerPerdoadas, lerSaldos, linkWhatsApp, textoLembrete, vencimentoTexto, type AReceber, type DevedorAR, type Perdoada, type SaldoAR, type SaldosAR } from './aReceber.ts'
@@ -45,6 +46,7 @@ export function AReceberTela({ onAbrir }: { onAbrir: (d: NonNullable<DestinoLinh
     try { const r = lerPerdoadas(await chamarFinanceiro({ acao: 'perdoadas' })); if (!r) throw new Error('Resposta das perdoadas não reconhecida.'); setPerdoadas(r) } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível carregar as perdoadas.') }
   }
   const devedores = dados ? filtrarPorBusca(dados.devedores, busca) : []
+  const aguardando = dados ? dividasComRenovacaoAguardando(dados.devedores) : new Set<string>()
   const aVencer = dados ? filtrarPorBusca(dados.aVencer, busca) : []
   const abrir = (d: DevedorAR) => { const x = destinoDaLinha(d); if (x) onAbrir(x) }
 
@@ -73,7 +75,7 @@ export function AReceberTela({ onAbrir }: { onAbrir: (d: NonNullable<DestinoLinh
       <section className="financeiro-bloco"><h2>Está devendo</h2>
         {devedores.length === 0 ? <p className="aviso-suave">{busca ? 'Nenhum cliente encontrado.' : 'Ninguém está devendo.'}</p> : <div className="tabela-rolagem"><table><thead><tr><th>Cliente · pet</th><th>O quê</th><th>Atraso</th><th>Valor</th><th>Cobrança</th></tr></thead><tbody>
           {devedores.map(d => <tr key={d.origem + d.id} className="clicavel" tabIndex={0} onClick={() => setDetalhe(d)} onKeyDown={e => { if (e.key === 'Enter') setDetalhe(d) }}>
-            <td>{d.cliente ?? '—'}{d.pet ? ` · ${d.pet}` : ''}</td><td>{d.descricao ?? (d.origem === 'avulso' ? 'Banho avulso' : '—')}</td><td>{rotuloDias(d.dias)}</td><td>{moeda(d.saldo)}</td>
+            <td>{d.cliente ?? '—'}{d.pet ? ` · ${d.pet}` : ''}</td><td>{d.descricao ?? (d.origem === 'avulso' ? 'Banho avulso' : '—')}{aguardando.has(d.origem + d.id) && <small className="texto-aviso"> · {AVISO_RENOVACAO_AGUARDANDO}</small>}</td><td>{rotuloDias(d.dias)}</td><td>{moeda(d.saldo)}</td>
             <td><span className={'financeiro-etiqueta cobranca-' + d.cobranca}>{ROTULO_COBRANCA[d.cobranca]}</span></td></tr>)}
         </tbody></table></div>}
       </section>

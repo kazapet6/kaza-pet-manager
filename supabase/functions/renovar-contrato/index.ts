@@ -9,4 +9,4 @@ const opcoes = { auth: { persistSession: false, autoRefreshToken: false } }
 const auth = createClient(url, anon, opcoes), admin = createClient(url, secret, opcoes)
 // HMAC com separação de domínio; nenhuma chave ou token é retornado/logado.
 const assinador = await criarAssinadorRenovacao(secret)
-Deno.serve(criarHandlerRenovacao({ validarToken: async token => { const { data, error } = await auth.auth.getUser(token); return error ? null : data.user }, executar: (i, usuarioId) => executarRenovacao(i, usuarioId, admin, assinador) }, criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS'))))
+Deno.serve(criarHandlerRenovacao({ validarToken: async token => { const { data, error } = await auth.auth.getUser(token); return error ? null : data.user }, executar: (i, usuarioId) => executarRenovacao(i, usuarioId, admin, assinador) }, new Set([...criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS')), 'https://hml.kazapetcare.com.br'])))
