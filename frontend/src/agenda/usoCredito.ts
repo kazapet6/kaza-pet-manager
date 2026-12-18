@@ -23,12 +23,29 @@ export function motivoNaoPodeMarcar(creditos: CreditoUsavel[], marcados: string[
   return null
 }
 
+/** Item 1: os serviços agrupados do pacote (ex.: Banho + Hidratação do mesmo atendimento) andam juntos. Devolve as chaves de todas as unidades da mesma ocorrência. */
+export function irmaosDoCredito(creditos: CreditoUsavel[], chave: string): string[] {
+  const alvo = creditos.find(c => c.chave === chave)
+  if (!alvo) return [chave]
+  return creditos.filter(c => c.ocorrenciaId === alvo.ocorrenciaId && c.cicloId === alvo.cicloId).map(c => c.chave)
+}
+
 /** Normaliza a escolha: créditos válidos, serviço do crédito sempre incluso, adicionais só com o crédito exigido marcado. */
 export function normalizarSelecao(entrada: { servicoIds: string[]; marcados: string[]; creditos: CreditoUsavel[]; catalogo: ServicoCatalogo[]; somenteCreditos?: boolean }) {
   const marcados: string[] = []
   for (const chave of entrada.marcados) {
     const c = entrada.creditos.find(x => x.chave === chave)
-    if (c && !marcados.includes(chave) && !motivoNaoPodeMarcar(entrada.creditos, marcados, c)) marcados.push(chave)
+    if (!c || marcados.includes(chave)) continue
+    // O grupo inteiro entra junto (ou nenhum): nunca sobra só um serviço agrupado marcado.
+    const grupo = irmaosDoCredito(entrada.creditos, chave).filter(k => !marcados.includes(k))
+    const aceitos: string[] = []
+    let ok = true
+    for (const k of grupo) {
+      const g = entrada.creditos.find(x => x.chave === k)!
+      if (motivoNaoPodeMarcar(entrada.creditos, [...marcados, ...aceitos], g)) { ok = false; break }
+      aceitos.push(k)
+    }
+    if (ok) marcados.push(...aceitos)
   }
   const creditoServicoIds = marcados.map(ch => entrada.creditos.find(c => c.chave === ch)!.servicoId)
   const exigido = (id: string) => entrada.catalogo.find(s => s.id === id)?.exigeCreditoDeServicoId ?? null

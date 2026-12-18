@@ -20,6 +20,10 @@ export async function executar044(i: Intencao044, usuarioId: string, admin: Supa
   if (ciclo.contrato_id !== i.contratoId) return erro('invalido', 'CONTRATO_DIVERGENTE', 'O crédito não pertence ao contrato selecionado.')
   const selecionadas = i.creditos.map(ref => unidades.find(x => objeto(x) && x.ocorrenciaId === ref.ocorrenciaId && x.contratoItemId === ref.contratoItemId))
   if (selecionadas.some((x, n) => !objeto(x) || x.reaproveitavel !== true || x.estadoComercial !== 'disponivel' || Number(x.versao) !== i.creditos[n].versaoEsperada || x.eventoLiberacaoId !== i.creditos[n].eventoLiberacaoId)) return erro('conflito', 'CREDITO_NAO_ELEGIVEL', 'A unidade mudou ou sua liberação não foi comprovada. Atualize o contrato.')
+  // Item 1: serviços agrupados do mesmo atendimento do pacote andam juntos; não é permitido reaproveitar só um deles.
+  const faltando = unidades.filter(x => objeto(x) && x.reaproveitavel === true && x.estadoComercial === 'disponivel'
+    && i.creditos.some(ref => ref.ocorrenciaId === x.ocorrenciaId) && !i.creditos.some(ref => ref.ocorrenciaId === x.ocorrenciaId && ref.contratoItemId === x.contratoItemId))
+  if (faltando.length) return erro('invalido', 'GRUPO_INCOMPLETO', `Os serviços do mesmo atendimento do pacote andam juntos. Marque também: ${faltando.map(x => String((x as Record<string, unknown>).servicoNome ?? 'serviço')).join(', ')}. Nada foi reservado.`)
   const creditoServicoIds = selecionadas.map(x => String((x as Record<string, unknown>).servicoId))
   if (new Set(creditoServicoIds).size !== creditoServicoIds.length) return erro('invalido', 'SERVICO_REPETIDO', 'Selecione somente uma unidade de cada serviço para este atendimento.')
   const adicionais = i.adicionais ?? []

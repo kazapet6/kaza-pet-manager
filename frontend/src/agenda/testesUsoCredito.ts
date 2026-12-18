@@ -26,7 +26,8 @@ await t('só créditos disponíveis e reaproveitáveis aparecem, com serviço, d
 })
 await t('crédito marcado põe o serviço do crédito na lista automaticamente', () => {
   const s = normalizarSelecao({ servicoIds: [], marcados: [banho1.chave], creditos, catalogo })
-  assert.deepEqual(s.servicoIds, [BANHO]); assert.deepEqual(s.creditoServicoIds, [BANHO]); assert.deepEqual(s.adicionalIds, [])
+  // Item 1: Banho e Hidratação do mesmo atendimento do pacote andam juntos; o crédito marcado traz o grupo inteiro.
+  assert.deepEqual(s.servicoIds, [BANHO, HIDRAT]); assert.deepEqual(s.creditoServicoIds, [BANHO, HIDRAT]); assert.deepEqual(s.adicionalIds, [])
 })
 await t('adicional (Tosa) não aparece sem crédito de Banho marcado e é removido se o crédito sai', () => {
   assert.deepEqual(adicionaisDePacoteVisiveis(catalogo, []), [])
@@ -34,7 +35,7 @@ await t('adicional (Tosa) não aparece sem crédito de Banho marcado e é removi
   const sem = normalizarSelecao({ servicoIds: [BANHO, TOSA], marcados: [], creditos, catalogo })
   assert.deepEqual(sem.servicoIds, [BANHO])
   const com = normalizarSelecao({ servicoIds: [TOSA], marcados: [banho1.chave], creditos, catalogo })
-  assert.deepEqual(com.servicoIds.sort(), [BANHO, TOSA].sort()); assert.deepEqual(com.adicionalIds, [TOSA])
+  assert.deepEqual(com.servicoIds.sort(), [BANHO, TOSA, HIDRAT].sort()); assert.deepEqual(com.adicionalIds, [TOSA]) // Hidratação vem junto com o Banho (item 1)
 })
 await t('um crédito por serviço e só da mesma ocorrência', () => {
   assert.match(motivoNaoPodeMarcar(creditos, [banho1.chave], banho2) ?? '', /um crédito por serviço/i)
@@ -45,7 +46,7 @@ await t('um crédito por serviço e só da mesma ocorrência', () => {
 })
 await t('servidor sem suporte a extras: só os serviços com crédito permanecem', () => {
   const s = normalizarSelecao({ servicoIds: [HIDRAT, TOSA], marcados: [banho1.chave], creditos, catalogo, somenteCreditos: true })
-  assert.deepEqual(s.servicoIds, [BANHO])
+  assert.deepEqual(s.servicoIds.sort(), [BANHO, HIDRAT].sort()) // Hidratação é do grupo do Banho (item 1); o extra TOSA sai
 })
 await t('revisão: crédito = R$ 0,00 pago pelo pacote; adicional entra pelo preço base; total só do cobrado', () => {
   const r = montarLinhasRevisao({ solicitados: [{ id: BANHO, nome: 'Banho' }, { id: TOSA, nome: 'Tosa na tesoura' }], valoresCalculados: [{ servicoId: BANHO, valorCalculado: 90 }, { servicoId: TOSA, valorCalculado: 75 }], creditoServicoIds: [BANHO], catalogo })

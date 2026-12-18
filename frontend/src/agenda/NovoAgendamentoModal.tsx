@@ -18,7 +18,7 @@ import type { Pet } from '../types/Pet.ts'
 import { buscarClientes, construirEntradaNovoAgendamento, criarControleConsultas, diasDoCalendario, deslocarMes, pendenciasPet, petsDoCliente } from './novoAgendamento.ts'
 import { horario, type ContextoGrade } from './gradeTemporal.ts'
 import { listarCreditosDoPet, fluxo044 } from '../contratos/clienteReaproveitamento.ts'
-import { adicionaisDePacoteVisiveis, confirmarComCredito, creditosUsaveis, montarLinhasRevisao, montarPedidoCredito, motivoNaoPodeMarcar, normalizarSelecao, type CreditoUsavel, type LinhaRevisao } from './usoCredito.ts'
+import { irmaosDoCredito, adicionaisDePacoteVisiveis, confirmarComCredito, creditosUsaveis, montarLinhasRevisao, montarPedidoCredito, motivoNaoPodeMarcar, normalizarSelecao, type CreditoUsavel, type LinhaRevisao } from './usoCredito.ts'
 import { camposNecessariosDisponibilidade, camposNecessariosPrecificacao } from '../../../supabase/functions/_shared/motor/cadastroPet.ts'
 import { ErroProcedimentoIncluso, ROTULOS_PROCEDIMENTOS } from '../../../supabase/functions/_shared/motor/procedimentos.ts'
 import { resolverServicos } from '../../../supabase/functions/_shared/motor/regras.ts'
@@ -117,7 +117,9 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const cicloSelecionado = ciclos.find((item) => item.id === cicloTaxidogId)
 
   function alternarCredito(chave: string) {
-    const novos = creditosMarcados.includes(chave) ? creditosMarcados.filter((item) => item !== chave) : [...creditosMarcados, chave]
+    // Serviços agrupados do mesmo atendimento do pacote (ex.: Banho + Hidratação) são marcados e desmarcados juntos.
+    const grupo = irmaosDoCredito(creditosDoPet, chave)
+    const novos = creditosMarcados.includes(chave) ? creditosMarcados.filter((item) => !grupo.includes(item)) : [...creditosMarcados, ...grupo]
     const n = normalizarSelecao({ servicoIds, marcados: novos, creditos: creditosDoPet, catalogo: agenda.servicos, somenteCreditos: creditosPet ? !creditosPet.adicionaisSuportados : false })
     setCreditosMarcados(n.marcados); setServicoIds(n.servicoIds); setModalidade(''); setCicloTaxidogId(''); invalidarResultado()
   }
