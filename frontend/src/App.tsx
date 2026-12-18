@@ -143,6 +143,14 @@ function App() {
   const adminWhatsAppHml = usuarioAtual?.app_metadata?.whatsapp_admin === true
   const ehAdmin = adminWhatsAppHml && usuarioAtual?.app_metadata?.role === 'internal'
   const irPara = (pagina: string) => { setPaginaAtual(pagina); setMenuAberto(false) }
+  // Celular: o menu vira gaveta. Esc fecha e a tela de trás não rola enquanto ela está aberta.
+  useEffect(() => {
+    document.body.classList.toggle('menu-gaveta-aberta', menuAberto)
+    if (!menuAberto) return
+    const fecharComEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuAberto(false) }
+    window.addEventListener('keydown', fecharComEsc)
+    return () => window.removeEventListener('keydown', fecharComEsc)
+  }, [menuAberto])
   // Bolinha de "A receber": dívidas vencidas (mesma definição de "Está devendo"). Atualiza ao trocar de tela.
   useEffect(() => {
     if (!ehAdmin) { setDevendo(null); return }
@@ -305,12 +313,16 @@ function App() {
             <strong>KAZA PET</strong>
             <small>Manager</small>
           </div>
+          <span className="barra-pagina">{nomePagina}</span>
         </div>
 
         <button type="button" className="menu-alternar" aria-expanded={menuAberto} aria-controls="menu-principal" onClick={() => setMenuAberto(v => !v)}>{menuAberto ? "Fechar menu" : "☰ Menu"}</button>
+        {menuAberto && <button type="button" className="menu-fundo" aria-label="Fechar menu" onClick={() => setMenuAberto(false)} />}
+        {menuAberto && <button type="button" className="menu-fechar" aria-label="Fechar menu" onClick={() => setMenuAberto(false)}>✕</button>}
         <Menu pagina={paginaAtual} devendo={devendo} aberto={menuAberto} admin={ehAdmin} mensageria={mostrarMensageria} rotuloMensageria="Mensageria" onIr={irPara} />
 
         <div className="sidebar-footer">
+          <p className="sidebar-usuario">{identidadeUsuario}</p>
           <button
             className="logout"
             onClick={() => void sairDoSistema()}

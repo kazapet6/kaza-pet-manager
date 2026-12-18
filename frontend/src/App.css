@@ -2777,3 +2777,46 @@ button.rm-chip { cursor: pointer; }
 
 .contrato-aviso-renovacao { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fff7e6; color: #8a4b00; font-size: .82rem; font-weight: 700; }
 .agenda-pagamento-pendente { margin: 0 0 6px; color: #8a4b00; font-size: .76rem; font-weight: 700; }
+
+/* Celular (até 768px): cabeçalho de uma linha baixa + menu em gaveta. Desktop não muda. */
+.barra-pagina, .sidebar-usuario, .menu-fundo, .menu-fechar { display: none; }
+@media (max-width: 768px) {
+  .app-shell { gap: 6px; padding: 6px 8px 0; }
+  .app-shell > .sidebar { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; min-height: 0; padding: 6px 8px 6px 10px; border-radius: 16px; position: relative; }
+  .sidebar > .brand { flex: 1 1 auto; min-width: 0; gap: 8px; }
+  .sidebar .brand-mark { width: 34px; height: 34px; border-radius: 11px; font-size: .85rem; flex: 0 0 auto; }
+  .sidebar .brand strong { font-size: .95rem; line-height: 1.1; }
+  .sidebar .brand small { display: none; }
+  .sidebar .barra-pagina { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.78); font-size: .85rem; font-weight: 600; padding-left: 8px; border-left: 1px solid rgba(255,255,255,.28); }
+  .sidebar > .menu-alternar { width: auto; flex: 0 0 auto; margin: 0; padding: 8px 12px; min-height: 40px; border-radius: 12px; font-size: .9rem; text-align: center; }
+  /* A lista do menu só aparece como gaveta, ao tocar no botão. */
+  .sidebar > .nav-list.menu-lista { display: none; }
+  .sidebar > .nav-list.menu-lista.menu-aberto {
+    display: grid; position: fixed; z-index: 62; top: 0; left: 0; bottom: 0; width: min(86vw, 340px); max-height: none;
+    margin: 0; padding: 58px 12px 130px; gap: 2px; overflow-y: auto; overflow-x: hidden; align-content: start;
+    background: var(--sidebar); box-shadow: 8px 0 30px rgba(0,0,0,.3);
+  }
+  .sidebar:has(.menu-aberto) .sidebar-footer {
+    display: block; position: fixed; z-index: 62; left: 0; bottom: 0; width: min(86vw, 340px); box-sizing: border-box;
+    padding: 10px 14px 14px; background: var(--sidebar); border-top: 1px solid rgba(255,255,255,.18);
+  }
+  .sidebar-footer .sidebar-usuario { display: block; margin: 0 0 8px; color: rgba(255,255,255,.85); font-size: .85rem; overflow-wrap: anywhere; }
+  .sidebar-footer .logout { width: 100%; height: 44px; }
+  .sidebar-footer .sidebar-note { display: none; }
+  .menu-fundo { display: block; position: fixed; z-index: 61; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: rgba(0,0,0,.45); }
+  .menu-fechar { display: grid; place-items: center; position: fixed; z-index: 63; top: 8px; left: min(calc(86vw - 48px), 292px); width: 40px; height: 40px; padding: 0; border-radius: 12px; background: rgba(255,255,255,.16); color: #fff; font-size: 1.1rem; }
+  .sidebar .menu-lista .nav-item { min-height: 44px; font-size: 16px; }
+  .sidebar .menu-lista .menu-filhos .nav-item { min-height: 42px; font-size: 15px; }
+  .menu-lista .menu-secao-titulo { white-space: normal; font-size: .75rem; min-height: 36px; }
+  .menu-lista .menu-secao-titulo > span:first-child { overflow: visible; text-overflow: clip; }
+  body.menu-gaveta-aberta { overflow: hidden; }
+  /* Cartão do usuário sai da área visível (o e-mail está no rodapé do menu). */
+  .dashboard > .topbar .profile-card { display: none; }
+  .dashboard-agenda > .topbar { display: none; }
+  .dashboard { gap: 10px; }
+  .dashboard > .topbar .breadcrumb, .dashboard > .topbar .date-label { display: none; }
+  .dashboard > .topbar h1 { font-size: 1.15rem; overflow-wrap: anywhere; }
+  .agenda-sucesso { gap: 8px; margin-bottom: 8px; padding: 5px 10px; border-radius: 10px; font-size: .8rem; }
+  .agenda-sucesso span { width: 18px; height: 18px; font-size: .7rem; }
+  .agenda-sucesso button { font-size: 1rem; }
+}
