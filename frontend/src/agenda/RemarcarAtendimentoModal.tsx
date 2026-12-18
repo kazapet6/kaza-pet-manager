@@ -19,13 +19,15 @@ import CalendarioRemarcar from './CalendarioRemarcar.tsx'
 import { analisarSelecao, avisoCalendario, avisoSaldo, diaMes, faltaParaConfirmar, moeda, resumoRemarcacao, textoAviso } from './remarcarUmaTela.ts'
 
 
-export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemarcado }: { atendimento: AgendaDiariaAtendimento; onClose: () => void; onRemarcado: (data: string) => Promise<void> }) {
+export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemarcado, modo = 'remarcar' }: { atendimento: AgendaDiariaAtendimento; onClose: () => void; onRemarcado: (data: string) => Promise<void>; modo?: 'remarcar' | 'adicionais' }) {
+  // modo 'adicionais': mesma janela, mas SEM mudar dia, horário nem funcionário; só inclui, troca ou retira serviços adicionais.
+  const modoAd = modo === 'adicionais'
   const agenda = useContext(AgendaContext)
   const [originalAdicional, setOriginalAdicional] = useState<number | null>(null)
   const [valorAdicional, setValorAdicional] = useState('')
   const [data, setData] = useState(atendimento.dataOperacional)
-  const [dataEscolhida, setDataEscolhida] = useState(false)
-  const [cicloId, setCicloId] = useState('')
+  const [dataEscolhida, setDataEscolhida] = useState(modoAd)
+  const [cicloId, setCicloId] = useState(modoAd && atendimento.taxidog ? atendimento.taxidog.cicloId : '')
   const [pulosUsados, setPulosUsados] = useState<number | null>(null)
   const [motivoPulo, setMotivoPulo] = useState('')
   const [motivoDia, setMotivoDia] = useState<string | null>(null)
@@ -56,6 +58,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       .catch(() => undefined)
     return () => { vivo = false }
   }, [atendimento.id, atendimento.status, atendimento.inicio, atendimento.dataOperacional, ehPacoteCarga])
+  const minutosAtuais = (() => { const [h, m] = hora(atendimento.inicio).split(':').map(Number); return h * 60 + m })()
   const emAndamento = useRef(false)
   const sequenciaConsulta = useRef(0)
   const ciclos = useMemo(() => ciclosAtivosNaData(agenda.taxidogCiclos.map((ciclo) => ({ ...ciclo, diasSemana: agenda.taxidogCicloDias.filter((dia) => dia.cicloId === ciclo.id && dia.ativo).map((dia) => dia.diaSemana) })), data).sort((a, b) => a.ordem - b.ordem), [agenda.taxidogCiclos, agenda.taxidogCicloDias, data])
@@ -132,6 +135,12 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       }
       if (consultaAtual !== sequenciaConsulta.current) return
       setVersoes(atuais); setOpcoes(resultado.opcoes)
+      if (modoAd && !a.taxiFinal && resultado.opcoes.length) {
+        // Adicionais não mudam o horário: só vale se o MESMO horário ainda comporta a nova duração.
+        const igual = resultado.opcoes.find(item => item.horarioApresentado === minutosAtuais)
+        if (igual) setOpcao(igual)
+        else { setErro('Com esse serviço a duração aumenta e o horário atual não comporta. Nada foi alterado.'); return }
+      }
       if (a.taxiFinal) setOpcao(resultado.opcoes[0] ?? null)
       if (!resultado.opcoes.length) setErro(resultado.motivos[0] ?? 'Nenhuma disponibilidade encontrada.')
     } catch (e) { if (consultaAtual === sequenciaConsulta.current) setErro(e instanceof Error ? e.message : 'Não foi possível consultar a disponibilidade.') }
@@ -144,8 +153,8 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
     if (ehPacote && classificarMudancaData(atendimento.dataOperacional, data) === 'pulo' && (a.adicional || a.retirada || a.troca || a.removerTaxi)) {
       setErro('Bloqueado: para outra semana (pulo de banho) só mudam data e horário. Escolha uma data desta semana para trocar serviços.'); return
     }
-    invalidar(); setServicoIdsSel(ids); setMantemTaxi(mantem); setCicloId('')
-    if (dataEscolhida && !a.taxiFinal) void consultar({ data, ciclo: '', funcionarioId: funcionarioResponsavelId, ids, mantem })
+    invalidar(); setServicoIdsSel(ids); setMantemTaxi(mantem); setCicloId(modoAd ? cicloId : '')
+    if (dataEscolhida && (!a.taxiFinal || modoAd)) void consultar({ data, ciclo: a.taxiFinal ? cicloId : '', funcionarioId: funcionarioResponsavelId, ids, mantem })
   }
   function alternarServico(id: string) { alterarSelecao(servicoIdsSel.includes(id) ? servicoIdsSel.filter(item => item !== id) : [...servicoIdsSel, id], mantemTaxi) }
   function escolherData(valor: string) {
@@ -194,6 +203,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       ...(removerTaxi ? { removerTaxidog: true as const } : {}),
       ...(trocaServicos ? { servicoIds: servicoIdsSel, ...(novoTotal !== null ? { totalEsperado: novoTotal } : {}) } : {}),
       ...(ehPulo ? { motivoPulo: motivoPulo.trim() } : {}),
+      ...(modoAd ? { viaAdicionais: true as const } : {}),
       ...(adicionalId && originalAdicional !== null && valor !== null ? { adicional: { servicoId: adicionalId, original: originalAdicional, valor } } : {}),
       ...versoes,
     }
@@ -211,7 +221,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const aviso = avisoSaldo({ ehPacote, troca: trocaServicos, novoTotal, recebido })
   const faltaBase = faltaParaConfirmar({ funcionarioId: funcionarioResponsavelId, taxiFinal, cicloId, dataEscolhida, carregando, temOpcao: Boolean(opcao), temVersoes: Boolean(versoes),
     calculandoValor: (Boolean(adicionalId) && originalAdicional === null) || (trocaServicos && novoTotal === null) || (ehPacote && pulosUsados === null) })
-  const falta = faltaBase || (ehPulo && motivoPulo.trim().length < 3 ? 'Informe o motivo do pulo.' : '')
+  const falta = faltaBase || (modoAd && !mudouAlgo ? 'Marque ou retire um adicional.' : '') || (ehPulo && motivoPulo.trim().length < 3 ? 'Informe o motivo do pulo.' : '')
   const valorDigitado = valorAdicional.trim() ? Number(valorAdicional.replace(',', '.')) : originalAdicional
   const quando = taxiFinal ? (ciclo?.nome ?? 'escolha o ciclo') : opcao ? minutos(opcao.horarioApresentado) : 'escolha o horário'
   const resumo = resumoRemarcacao({
@@ -223,6 +233,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
     valorAtual: atendimento.valorFinal, valorNovo: trocaServicos ? novoTotal : atendimento.valorFinal,
     pulo: ehPulo ? { usa: (pulosUsados ?? 0) + semanasPulo, limite: LIMITE_PULOS_SEM_ADMIN } : null,
   })
+  const resumoAd = modoAd ? { linha1: `${diaMes(data)} ${hora(atendimento.inicio)} (mesmo dia e horário)`, linha2: resumo.linha2.replace(/^Remarcação · /, 'Adicionais · ') } : resumo
   const manha = opcoes.filter(item => item.horarioApresentado < 720)
   const tarde = opcoes.filter(item => item.horarioApresentado >= 720)
   const subtitulo = [atendimento.tutorNome, atendimento.vinculoContrato ? atendimento.vinculoContrato.pacoteNome : '', atendimento.vinculoContrato ? `ciclo ${atendimento.vinculoContrato.cicloNumero}` : ''].filter(Boolean).join(' · ')
@@ -231,7 +242,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const botaoHorario = (item: OpcaoDisponibilidade) => <button type="button" key={item.horarioApresentado} className={'rm-horario' + (opcao?.horarioApresentado === item.horarioApresentado ? ' selecionado' : '')} aria-pressed={opcao?.horarioApresentado === item.horarioApresentado}
     onClick={() => { chave.current = crypto.randomUUID(); setOpcao(item) }}>{minutos(item.horarioApresentado)}</button>
 
-  return <Modal aberto titulo={<span className="novo-agendamento-titulo"><strong>Remarcar · {atendimento.petNome}</strong><small>{subtitulo}</small></span>} onClose={carregando ? () => undefined : onClose} maxWidth="min(96vw, 860px)" className="novo-agendamento-modal remarcar-janela">
+  return <Modal aberto titulo={<span className="novo-agendamento-titulo"><strong>{modoAd ? 'Adicionais' : 'Remarcar'} · {atendimento.petNome}</strong><small>{subtitulo}</small></span>} onClose={carregando ? () => undefined : onClose} maxWidth="min(96vw, 860px)" className="novo-agendamento-modal remarcar-janela">
     <div className="rm">
       <div className="rm-meio">
         <div className="rm-servicos" aria-label="Serviços">
@@ -240,23 +251,24 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
             ? listaServicos.map(servico => <span key={servico.id} className="rm-chip travado" title="Serviço do pacote: não pode ser trocado"><span aria-hidden="true">🔒</span>{servico.nome}</span>)
             : listaServicos.map(servico => <button type="button" key={servico.id} className={'rm-chip' + (servicoIdsSel.includes(servico.id) ? ' marcado' : '')} aria-pressed={servicoIdsSel.includes(servico.id)} onClick={() => alternarServico(servico.id)}>{servico.nome}</button>)}
           {listaAdicionais.map(servico => { const marcado = servicoIdsSel.includes(servico.id); return <button type="button" key={servico.id} className={'rm-chip adicional' + (marcado ? ' marcado' : '')} aria-pressed={marcado} onClick={() => alternarServico(servico.id)}>{marcado ? '✓' : '+'} {servico.nome}{servico.precoBase ? ` · ${moeda(servico.precoBase).replace(',00', '')}` : ''}</button> })}
-          {taxiOriginal && <label className="rm-taxi"><span>TaxiDog</span><button type="button" role="switch" aria-checked={mantemTaxi} aria-label="TaxiDog (buscar e levar o pet)" className={'rm-interruptor' + (mantemTaxi ? ' ligado' : '')} onClick={(evento) => { evento.stopPropagation(); alterarSelecao(servicoIdsSel, !mantemTaxi) }}><i /></button></label>}
+          {taxiOriginal && !modoAd && <label className="rm-taxi"><span>TaxiDog</span><button type="button" role="switch" aria-checked={mantemTaxi} aria-label="TaxiDog (buscar e levar o pet)" className={'rm-interruptor' + (mantemTaxi ? ' ligado' : '')} onClick={(evento) => { evento.stopPropagation(); alterarSelecao(servicoIdsSel, !mantemTaxi) }}><i /></button></label>}
         </div>
-        <div className="rm-colunas">
-          <div className="rm-esquerda">
+        <div className={'rm-colunas' + (modoAd ? ' sem-calendario' : '')}>
+          {!modoAd && <div className="rm-esquerda">
             <CalendarioRemarcar data={data} selecionar={escolherData} motivo={ehPacote ? motivoBloqueio : undefined} bloqueadoClicado={setMotivoDia} />
             {ehPacote && <p className={'rm-legenda' + (motivoDia ? ' bloqueio' : '')} role={motivoDia ? 'alert' : 'status'}>{motivoDia ?? avisoCalendario({ classe, semanas: semanasPulo, pulosUsados, limite: LIMITE_PULOS_SEM_ADMIN })}</p>}
-          </div>
+          </div>}
           <div className="rm-direita">
-            <div className="rm-linha">
+            {modoAd && <p className="rm-legenda" role="status">Mesmo dia e horário: {diaMes(data)} às {hora(atendimento.inicio)}. Aqui só mudam os adicionais.</p>}
+            {!modoAd && <div className="rm-linha">
               <label className="rm-funcionario">Funcionário
                 <select value={funcionarioResponsavelId} onChange={(evento) => escolherFuncionario(evento.target.value)}><option value="">Selecione</option>{agenda.funcionarios.filter((item) => item.ativo).map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select>
               </label>
               <strong className="rm-data">{dataEscolhida || taxiFinal ? dataExtenso : ''}</strong>
-            </div>
+            </div>}
             {adicionalId && originalAdicional !== null && <label className="rm-valor-adicional">Valor do adicional
               <input inputMode="decimal" placeholder={originalAdicional.toFixed(2)} value={valorAdicional} disabled={carregando || adicionalComPrecoFixo} onChange={evento => { setValorAdicional(evento.target.value); chave.current = crypto.randomUUID() }} /></label>}
-            {taxiFinal
+            {modoAd ? null : taxiFinal
               ? <div className="rm-ciclos" role="group" aria-label="Ciclo TaxiDog">{ciclos.map((item) => <button type="button" key={item.id} className={cicloId === item.id ? 'selecionado' : ''} aria-pressed={cicloId === item.id} onClick={() => escolherCiclo(item.id)}><strong>{item.nome}</strong><small>Coleta {item.coletaInicio}–{item.coletaFim}</small></button>)}</div>
               : !dataEscolhida ? <p className="rm-vazio">Escolha a nova data no calendário.</p>
               : carregando && !opcoes.length ? <p className="rm-vazio">Consultando horários…</p>
@@ -269,8 +281,8 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       </div>
       {aviso && <p className="rm-aviso" role="alert">{textoAviso(aviso)}</p>}
       <footer className="rm-rodape">
-        <div className="rm-resumo" aria-live="polite"><strong>{resumo.linha1}</strong><small>{falta || resumo.linha2}</small></div>
-        <div className="rm-acoes"><Button variant="secondary" onClick={onClose} disabled={carregando}>Cancelar</Button><Button disabled={Boolean(falta) || carregando} onClick={() => void confirmar()}>{confirmando ? 'Remarcando...' : 'Confirmar remarcação'}</Button></div>
+        <div className="rm-resumo" aria-live="polite"><strong>{resumoAd.linha1}</strong><small>{falta || resumoAd.linha2}</small></div>
+        <div className="rm-acoes"><Button variant="secondary" onClick={onClose} disabled={carregando}>Cancelar</Button><Button disabled={Boolean(falta) || carregando} onClick={() => void confirmar()}>{confirmando ? (modoAd ? 'Salvando...' : 'Remarcando...') : modoAd ? 'Salvar adicionais' : 'Confirmar remarcação'}</Button></div>
       </footer>
     </div>
   </Modal>

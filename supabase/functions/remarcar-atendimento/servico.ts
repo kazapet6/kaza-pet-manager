@@ -161,6 +161,10 @@ export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, ad
       ? await admin.rpc('remover_adicional_pacote_058', { p_plano: plano, p_adicional_id: removido.id, p_servicos_esperados: servicos.map(item => item.id), p_operador: operadorId })
       : await admin.rpc('remarcar_atendimento_transacional', { p_plano: plano })
   if (error?.code === 'P0054') return invalida(error.message)
+  if (!error && intencao.viaAdicionais && (tiraTaxidog || trocaServicos) && (data as Linha | null)?.status === 'remarcado') {
+    // Só rótulo do saldo a resolver (aparece como "Adicional" na tela A receber); o valor e o pagamento já foram tratados na função do banco.
+    await admin.from('atendimento_remarcacao_mudancas_060').update({ origem: 'adicional' }).eq('chave_idempotencia', String((plano as Linha).chaveIdempotencia))
+  }
   if (error) { console.error({ evento: 'remarcacao_rpc_erro', codigo: error.code, mensagem: error.message, details: error.details, hint: error.hint, chaveIdempotencia: intencao.chaveIdempotencia, atendimentoId: intencao.atendimentoId }); throw error }
   return traduzir(data, opcao, intencao.modalidade)
 }

@@ -76,7 +76,7 @@ await teste('tela única: serviços do atendimento já marcados e escolha na mes
 await teste('tela: TaxiDog ligado por padrão (interruptor) e dá para desligar; desligado some a escolha do ciclo', () => {
   assert.match(modal, /const \[mantemTaxi, setMantemTaxi\] = useState\(true\)/)
   assert.match(modal, /role="switch"/)
-  assert.match(modal, /\{taxiFinal\n?\s*\? <div className="rm-ciclos"/)
+  assert.match(modal, /taxiFinal\n?\s*\? <div className="rm-ciclos"/)
   assert.match(modal, /modalidade: taxiFinal \? 'taxidog' : 'sem_transporte'/)
 })
 await teste('tela: só manda os campos novos quando houve mudança', () => {
@@ -98,6 +98,6 @@ await teste('tela: pacote muda só adicionais, um por vez, e não mistura com ti
 })
 await teste('há um único ponto de entrada do Remarcar (Agenda) e todos usam a mesma tela', () => {
   const agenda = ler('../pages/Agenda.tsx')
-  assert.equal((agenda.match(/<RemarcarAtendimentoModal/g) ?? []).length, 1)
+  assert.equal((agenda.match(/<RemarcarAtendimentoModal/g) ?? []).length, 2) // Remarcar e Adicionais (modo da mesma janela)
 })
 console.log(`${n} testes de remarcar com mudanças aprovados.`)

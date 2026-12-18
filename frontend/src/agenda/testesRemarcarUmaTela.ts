@@ -25,7 +25,7 @@ await teste('janela única, sem passos nem tela de revisão', () => {
   assert.match(modal, /maxWidth="min\(96vw, 860px\)"/)
 })
 await teste('cabeçalho: "Remarcar · pet" e linha pequena com tutor · pacote · ciclo', () => {
-  assert.match(modal, /<strong>Remarcar · \{atendimento\.petNome\}<\/strong>/)
+  assert.match(modal, /<strong>\{modoAd \? 'Adicionais' : 'Remarcar'\} · \{atendimento\.petNome\}<\/strong>/)
   assert.match(modal, /atendimento\.tutorNome, atendimento\.vinculoContrato \? atendimento\.vinculoContrato\.pacoteNome : '', atendimento\.vinculoContrato \? `ciclo \$\{atendimento\.vinculoContrato\.cicloNumero\}`/)
 })
 await teste('faixa Serviços: chips travados com cadeado no pacote, adicionais com "+" e borda pontilhada', () => {
@@ -48,7 +48,7 @@ await teste('serviço do pacote não pode ser trocado: não há botão para o co
   assert.match(modal, /ehPacote\n?\s*\? listaServicos\.map\(servico => <span key=\{servico\.id\} className="rm-chip travado"/)
 })
 await teste('TaxiDog: interruptor só aparece se o atendimento tem TaxiDog; clicar não fecha a janela', () => {
-  assert.match(modal, /\{taxiOriginal && <label className="rm-taxi">/)
+  assert.match(modal, /\{taxiOriginal && !modoAd && <label className="rm-taxi">/)
   assert.match(modal, /role="switch" aria-checked=\{mantemTaxi\}/)
   assert.match(modal, /onClick=\{\(evento\) => \{ evento\.stopPropagation\(\); alterarSelecao\(servicoIdsSel, !mantemTaxi\) \}\}/)
   assert.match(readFileSync(new URL('../components/ui/Modal.tsx', import.meta.url), 'utf8'), /onClick=\{\(evento\) => evento\.stopPropagation\(\)\}/)
@@ -56,7 +56,7 @@ await teste('TaxiDog: interruptor só aparece se o atendimento tem TaxiDog; clic
 await teste('TaxiDog desligado esconde os ciclos e mostra horários; ligado mostra os ciclos no lugar da grade', () => {
   assert.equal(analisarSelecao({ ehPacote: false, taxiOriginal: true, servicos: avulsos, ids: ['s-banho', 's-tosa'], mantemTaxi: false }).taxiFinal, false)
   assert.equal(analisarSelecao({ ehPacote: false, taxiOriginal: true, servicos: avulsos, ids: ['s-banho', 's-tosa'], mantemTaxi: true }).taxiFinal, true)
-  assert.match(modal, /\{taxiFinal\n?\s*\? <div className="rm-ciclos"[\s\S]*?: !dataEscolhida \? <p className="rm-vazio">Escolha a nova data no calendário\.<\/p>[\s\S]*?<div className="rm-horarios">/)
+  assert.match(modal, /taxiFinal\n?\s*\? <div className="rm-ciclos"[\s\S]*?: !dataEscolhida \? <p className="rm-vazio">Escolha a nova data no calendário\.<\/p>[\s\S]*?<div className="rm-horarios">/)
 })
 await teste('calendário: semana permitida destacada, outras datas apagadas e não clicáveis; legenda de uma linha', () => {
   assert.match(calendario, /disabled=\{!liberado && !porque\}/)
@@ -106,7 +106,7 @@ await teste('Confirmar só habilita com data/horário (e ciclo, se TaxiDog) e di
   assert.equal(faltaParaConfirmar({ ...ok, taxiFinal: true, cicloId: 'c1' }), '')
   assert.equal(faltaParaConfirmar({ ...ok, carregando: true, temOpcao: false }), 'Consultando horários…')
   assert.equal(faltaParaConfirmar({ ...ok, calculandoValor: true }), 'Calculando o valor…')
-  assert.match(modal, /<Button disabled=\{Boolean\(falta\) \|\| carregando\} onClick=\{\(\) => void confirmar\(\)\}>\{confirmando \? 'Remarcando\.\.\.' : 'Confirmar remarcação'\}<\/Button>/)
+  assert.match(modal, /<Button disabled=\{Boolean\(falta\) \|\| carregando\} onClick=\{\(\) => void confirmar\(\)\}>\{confirmando \? \(modoAd \? 'Salvando\.\.\.' : 'Remarcando\.\.\.'\) : modoAd \? 'Salvar adicionais' : 'Confirmar remarcação'\}<\/Button>/)
 })
 await teste('regressão: só horário usa o caminho antigo (sem campos novos); mudanças usam a ação nova', () => {
   const soHorario = analisarSelecao({ ehPacote: false, taxiOriginal: false, servicos: avulsos, ids: ['s-banho', 's-tosa'], mantemTaxi: true })
@@ -191,5 +191,32 @@ await teste('item 4: servidor classifica a data e usa as funções do pulo (061)
   assert.match(sql, /semanas := \(date_trunc\('week',p_data_escolhida/)
   assert.match(sql, /pg_advisory_xact_lock/)
   assert.ok(existsSync(new URL('../../../supabase/candidatas/pular_livre_061_20261219_rollback.sql', import.meta.url)))
+})
+await teste('item 2: Agenda tem botão Adicionais (só agendado/confirmado) que abre a mesma janela sem mudar dia, horário nem funcionário', () => {
+  const agenda = ler('../pages/Agenda.tsx')
+  assert.match(agenda, /\{podeRemarcar && <AcaoModal icone="observacoes" disabled=\{atualizando\} onClick=\{\(\) => adicionais\(atendimento\)\}>Adicionais<\/AcaoModal>\}/)
+  assert.match(agenda, /<RemarcarAtendimentoModal modo="adicionais"/)
+  assert.match(modal, /modo = 'remarcar'/)
+  assert.match(modal, /useState\(modoAd\)/) // data já escolhida = a do atendimento
+  assert.match(modal, /viaAdicionais: true as const/)
+  assert.match(modal, /Marque ou retire um adicional\./)
+  assert.match(modal, /rm-taxi.*|taxiOriginal && !modoAd/s)
+  assert.match(modal, /item\.horarioApresentado === minutosAtuais/)
+  assert.match(modal, /a duração aumenta e o horário atual não comporta\. Nada foi alterado\./)
+})
+await teste('item 2: pacote só aceita adicional do pacote, um por vez; avulso segue o cálculo do servidor; desconto/valor negociado recusado', () => {
+  const sql = readFileSync(new URL('../../../supabase/candidatas/remarcar_com_mudancas_20261218.sql', import.meta.url), 'utf8')
+  assert.match(modal, /listaAdicionais = ehPacote \? agenda\.servicos\.filter\(item => item\.ativo && item\.exigeCreditoDeServicoId/)
+  assert.match(sql, /so e possivel mudar adicionais, um por vez/)
+  assert.match(sql, /tem valor negociado ou desconto/)
+  assert.match(sql, /pagamentos ja recebidos NUNCA sao apagados/i)
+  assert.match(sql, /saldo_a_devolver/)
+})
+await teste('item 2: servidor rotula o saldo como adicional e o parser aceita viaAdicionais', () => {
+  const edge = readFileSync(new URL('../../../supabase/functions/remarcar-atendimento/servico.ts', import.meta.url), 'utf8')
+  assert.match(edge, /update\(\{ origem: 'adicional' \}\)\.eq\('chave_idempotencia'/)
+  const contrato = readFileSync(new URL('../remarcacao/contrato.ts', import.meta.url), 'utf8')
+  assert.match(contrato, /viaAdicionais\?: true/)
+  assert.ok(existsSync(new URL('../../../supabase/testes/adicionais_mesmo_horario_ensaio_rollback.sql', import.meta.url)))
 })
 console.log(`${n} testes da tela única do Remarcar aprovados.`)

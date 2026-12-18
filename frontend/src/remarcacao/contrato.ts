@@ -22,6 +22,8 @@ export type RemarcacaoIntent = {
   readonly totalEsperado?: number
   /** Quando a data é de OUTRA semana o servidor trata como pulo de banho e exige este motivo (3 a 500 letras). */
   readonly motivoPulo?: string
+  /** A mudança veio da seção Adicionais do atendimento (mesmo dia e horário): só serve para rotular o saldo a resolver. */
+  readonly viaAdicionais?: true
 }
 
 export type RemarcacaoResposta =
@@ -60,6 +62,7 @@ export function lerRemarcacaoIntent(valor: unknown): RemarcacaoIntent | null {
     ...(valor.removerTaxidog === true ? { removerTaxidog: true as const } : {}),
     ...(servicoIds !== undefined ? { servicoIds: (servicoIds as unknown[]).map(texto) } : {}),
     ...(valor.totalEsperado !== undefined ? { totalEsperado: Number(valor.totalEsperado) } : {}),
+    ...(valor.viaAdicionais === true ? { viaAdicionais: true as const } : {}),
     ...(valor.motivoPulo !== undefined ? { motivoPulo: String(valor.motivoPulo).trim() } : {}),
   }
   return modalidade && status && validarRemarcacaoIntent(intencao) ? intencao : null

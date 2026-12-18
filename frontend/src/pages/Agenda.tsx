@@ -40,6 +40,7 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
   const detalheConsulta = useRef(0)
   const [novoAberto, setNovoAberto] = useState(false)
   const [remarcando, setRemarcando] = useState<AgendaDiariaAtendimento | null>(null)
+  const [adicionando, setAdicionando] = useState<AgendaDiariaAtendimento | null>(null)
   const [concluindo, setConcluindo] = useState<AgendaDiariaAtendimento | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -122,6 +123,11 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
     if (!atualizada) throw new Error('Agenda nao atualizada apos remarcacao.')
     setRemarcando(null); setSucesso('Atendimento remarcado com sucesso.')
   }
+  async function concluirAdicionais(dataConfirmada: string) {
+    const atualizada = await carregar(dataConfirmada)
+    if (!atualizada) throw new Error('Agenda nao atualizada apos os adicionais.')
+    setAdicionando(null); setSucesso('Adicionais do atendimento atualizados.')
+  }
   async function executarAcaoStatus(atendimento: AgendaDiariaAtendimento, alteracao: StatusOperacionalEditavel | AcaoExcepcionalAtendimento, atualizarDetalhe = true, statusEsperado = atendimento.status): Promise<AlterarStatusResposta> {
     if (!statusAtendimento(statusEsperado)) return { status: 'invalido', codigo: 'TRANSICAO_INVALIDA', mensagem: 'Status desconhecido.' }
     const base = { atendimentoId: atendimento.id, statusEsperado }
@@ -183,14 +189,15 @@ export default function Agenda({ onVerContrato, alvo = null, onAlvoConsumido }: 
       : erro ? <EstadoTela titulo="Não foi possível carregar a Agenda" texto={erro}><Button variant="secondary" onClick={() => void carregar(data || undefined)}>Tentar novamente</Button></EstadoTela>
         : agenda && <GradeAgenda key={agenda.dataOperacional} visao={visao} mudarVisao={setVisao} agenda={agenda} blocos={blocos} agora={agora} mudarData={mudarData} hoje={() => void carregar()} abrir={item => void abrirDetalhe(item)} novo={abrirNovo} acao={item => void executarAcaoRapida(item)} atualizandoId={acaoRapidaAtualizandoId} />}
 
-    <Detalhes atendimento={detalhe} timezone={agenda?.timezone ?? 'America/Sao_Paulo'} fechar={() => setDetalhe(null)} executarAcao={executarAcaoStatus} pularBanho={pularBanho} remarcar={(item) => { setDetalhe(null); setRemarcando(item) }} concluir={(item) => { setDetalhe(null); setConcluindo(item) }} verContrato={onVerContrato} notificar={(mensagem) => setSucesso(mensagem ?? 'Observacoes do atendimento salvas.')} atualizarFinanceiro={(id, financeiro) => setDetalhe(atual => atual?.id === id ? { ...atual, financeiro } : atual)} />
+    <Detalhes atendimento={detalhe} timezone={agenda?.timezone ?? 'America/Sao_Paulo'} fechar={() => setDetalhe(null)} executarAcao={executarAcaoStatus} pularBanho={pularBanho} remarcar={(item) => { setDetalhe(null); setRemarcando(item) }} adicionais={(item) => { setDetalhe(null); setAdicionando(item) }} concluir={(item) => { setDetalhe(null); setConcluindo(item) }} verContrato={onVerContrato} notificar={(mensagem) => setSucesso(mensagem ?? 'Observacoes do atendimento salvas.')} atualizarFinanceiro={(id, financeiro) => setDetalhe(atual => atual?.id === id ? { ...atual, financeiro } : atual)} />
     {novoAberto && <NovoAgendamentoModal aberto dataInicial={data} contextoInicial={contextoNovo} onClose={() => setNovoAberto(false)} onConfirmado={concluirNovoAgendamento} />}
     {remarcando && <RemarcarAtendimentoModal atendimento={remarcando} onClose={() => setRemarcando(null)} onRemarcado={concluirRemarcacao} />}
+    {adicionando && <RemarcarAtendimentoModal modo="adicionais" atendimento={adicionando} onClose={() => setAdicionando(null)} onRemarcado={concluirAdicionais} />}
     {concluindo && <ConclusaoAtendimentoModal atendimento={concluindo} statusEsperado={concluindo.status} onClose={() => setConcluindo(null)} onConcluir={(item, statusEsperado) => executarAcaoStatus(item, 'concluido', false, statusEsperado)} />}
   </section>
 }
 
-function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, remarcar, concluir, verContrato, notificar, atualizarFinanceiro }: { atendimento: AgendaDiariaAtendimento | null; timezone: string; fechar: () => void; executarAcao: (atendimento: AgendaDiariaAtendimento, alteracao: StatusOperacionalEditavel | AcaoExcepcionalAtendimento) => Promise<AlterarStatusResposta>; pularBanho: (atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string, escolha?: EscolhaPulo) => Promise<void>; remarcar: (atendimento: AgendaDiariaAtendimento) => void; concluir: (atendimento: AgendaDiariaAtendimento) => void; verContrato: (contratoId: string) => void; notificar: (mensagem?: string) => void; atualizarFinanceiro: (id: string, financeiro: AgendaDiariaAtendimento['financeiro']) => void }) {
+function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, remarcar, adicionais, concluir, verContrato, notificar, atualizarFinanceiro }: { atendimento: AgendaDiariaAtendimento | null; timezone: string; fechar: () => void; executarAcao: (atendimento: AgendaDiariaAtendimento, alteracao: StatusOperacionalEditavel | AcaoExcepcionalAtendimento) => Promise<AlterarStatusResposta>; pularBanho: (atendimento: AgendaDiariaAtendimento, motivo: string, senha?: string, escolha?: EscolhaPulo) => Promise<void>; remarcar: (atendimento: AgendaDiariaAtendimento) => void; adicionais: (atendimento: AgendaDiariaAtendimento) => void; concluir: (atendimento: AgendaDiariaAtendimento) => void; verContrato: (contratoId: string) => void; notificar: (mensagem?: string) => void; atualizarFinanceiro: (id: string, financeiro: AgendaDiariaAtendimento['financeiro']) => void }) {
   const [atualizando, setAtualizando] = useState(false)
   const [statusAtualizando, setStatusAtualizando] = useState<StatusOperacionalEditavel | null>(null)
   const [confirmacao, setConfirmacao] = useState<AcaoExcepcionalAtendimento | null>(null)
@@ -288,6 +295,7 @@ function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, rem
             <div className="agenda-acoes-grupo"><small>Gestão do atendimento</small><div className="agenda-acoes-linha">
               <AcaoModal icone="observacoes" disabled={atualizando} onClick={() => setObservacoesAberto(true)}>Observações</AcaoModal>
               {podeRemarcar && <AcaoModal variante="primario" icone="remarcar" disabled={atualizando} onClick={() => remarcar(atendimento)}>Remarcar atendimento</AcaoModal>}
+              {podeRemarcar && <AcaoModal icone="observacoes" disabled={atualizando} onClick={() => adicionais(atendimento)}>Adicionais</AcaoModal>}
             </div></div>
             {podePular && <div className="agenda-acoes-grupo"><small>Rotina do pacote</small><div className="agenda-acoes-linha">
               <AcaoModal variante="especial" icone="pular" disabled={atualizando} onClick={() => { setMensagem(null); remarcar(atendimento) }}>Pular banho</AcaoModal>
