@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { analisarSelecao, avisoSaldo, faltaParaConfirmar, moeda, resumoRemarcacao, textoAviso, type ServicoDoAtendimento } from './remarcarUmaTela.ts'
+import { existsSync, readFileSync } from 'node:fs'
+import { classificarMudancaData, motivoBloqueioData, semanasDeDistancia } from '../remarcacao/puloDiaEscolhido.ts'
+import { analisarSelecao, avisoCalendario, avisoSaldo, faltaParaConfirmar, moeda, resumoRemarcacao, textoAviso, type ServicoDoAtendimento } from './remarcarUmaTela.ts'
 
 let n = 0
 async function teste(nome: string, fn: () => unknown | Promise<unknown>) { await fn(); console.log(`PASS ${++n} ${nome}`) }
@@ -58,10 +59,11 @@ await teste('TaxiDog desligado esconde os ciclos e mostra horários; ligado most
   assert.match(modal, /\{taxiFinal\n?\s*\? <div className="rm-ciclos"[\s\S]*?: !dataEscolhida \? <p className="rm-vazio">Escolha a nova data no calendário\.<\/p>[\s\S]*?<div className="rm-horarios">/)
 })
 await teste('calendário: semana permitida destacada, outras datas apagadas e não clicáveis; legenda de uma linha', () => {
-  assert.match(calendario, /disabled=\{!liberado\}/)
+  assert.match(calendario, /disabled=\{!liberado && !porque\}/)
   assert.match(calendario, /liberado && destacarPermitidos \? 'semana'/)
-  assert.match(modal, /permitido=\{ehPacote \? \(valor\) => mesmaSemanaContrato\(atendimento\.dataOperacional, valor\) : undefined\}/)
-  assert.match(modal, /Semana permitida \(seg a dom\)\. Outra semana: use Pular banho\./)
+  assert.match(modal, /motivo=\{ehPacote \? motivoBloqueio : undefined\}/)
+  assert.match(modal, /avisoCalendario\(/)
+  assert.doesNotMatch(modal, /Semana permitida/)
   assert.doesNotMatch(modal, /Remarcação permitida dentro da mesma semana/)
   assert.match(css, /\.rm-colunas \{ display: grid; grid-template-columns: 230px minmax\(0, 1fr\)/)
 })
@@ -74,9 +76,9 @@ await teste('resumo: só o que muda (só horário; tirando TaxiDog; trocando ser
   const base = { antes: '26/12 13:30', depois: '23/12 09:00', taxiOriginal: false, taxiFinal: false, ehPacote: false, troca: false, servicosDepois: ['Banho'], valorAtual: 75, valorNovo: 75 as number | null }
   const soHorario = resumoRemarcacao(base)
   assert.equal(soHorario.linha1, '26/12 13:30 → 23/12 09:00')
-  assert.equal(sp(soHorario.linha2), 'Sem TaxiDog · valor R$ 75,00 (não muda)')
-  assert.match(resumoRemarcacao({ ...base, taxiOriginal: true, taxiFinal: true, cicloNome: 'Manhã' }).linha2, /^Com TaxiDog · Manhã · valor/)
-  assert.match(resumoRemarcacao({ ...base, taxiOriginal: true, taxiFinal: false }).linha2, /^Sem TaxiDog \(será tirado\)/)
+  assert.equal(sp(soHorario.linha2), 'Remarcação · Sem TaxiDog · valor R$ 75,00 (não muda)')
+  assert.match(resumoRemarcacao({ ...base, taxiOriginal: true, taxiFinal: true, cicloNome: 'Manhã' }).linha2, /^Remarcação · Com TaxiDog · Manhã · valor/)
+  assert.match(resumoRemarcacao({ ...base, taxiOriginal: true, taxiFinal: false }).linha2, /^Remarcação · Sem TaxiDog \(será tirado\)/)
   const troca = resumoRemarcacao({ ...base, troca: true, servicosDepois: ['Banho', 'Tosa'], valorNovo: 120 })
   assert.match(sp(troca.linha2), /Serviços: Banho \+ Tosa · valor R\$ 120,00 \(era R\$ 75,00\)/)
   assert.match(resumoRemarcacao({ ...base, troca: true, valorNovo: null }).linha2, /valor calculando/)
@@ -131,5 +133,63 @@ await teste('textos em português com acento', () => {
   for (const t of ['Confirmar remarcação', 'Não foi possível remarcar o atendimento', 'Funcionário', 'Manhã', 'Escolha a nova data no calendário']) assert.ok(modal.includes(t), t)
   for (const ruim of ['remarcacao</', 'Nao foi', '>Funcionario<', 'Manha<']) assert.ok(!modal.includes(ruim), ruim)
   assert.equal(sp(moeda(60)), 'R$ 60,00')
+})
+await teste('item 4: mesma semana = remarcação; outra semana = pulo; semana anterior bloqueada', () => {
+  // Clivia: banho sábado 19/12/2026, destino terça 29/12 (semana de 28/12) = pulo de 1 semana depois da semana do banho (21/12)? 19/12 é da semana 14–20/12; 29/12 está 2 semanas depois.
+  assert.equal(classificarMudancaData('2026-12-19', '2026-12-20'), 'remarcacao')
+  assert.equal(classificarMudancaData('2026-12-19', '2026-12-14'), 'remarcacao')
+  assert.equal(classificarMudancaData('2026-12-19', '2026-12-21'), 'pulo')
+  assert.equal(semanasDeDistancia('2026-12-19', '2026-12-21'), 1)
+  assert.equal(semanasDeDistancia('2026-12-19', '2026-12-29'), 2)
+  assert.equal(classificarMudancaData('2026-12-19', '2026-12-13'), 'anterior')
+})
+await teste('item 4: limite de 2 pulos por ciclo com motivo claro, para todos', () => {
+  const base = { original: '2026-12-19', houveMudancaDeServico: false }
+  assert.equal(motivoBloqueioData({ ...base, destino: '2026-12-21', pulosJaUsados: 0 }), null)
+  assert.equal(motivoBloqueioData({ ...base, destino: '2026-12-29', pulosJaUsados: 0 }), null)
+  assert.equal(motivoBloqueioData({ ...base, destino: '2026-12-29', pulosJaUsados: 1 }), 'Bloqueado: passa do limite de pulos do ciclo (1 de 2 usados; esta data usaria 2).')
+  assert.match(motivoBloqueioData({ ...base, destino: '2026-12-21', pulosJaUsados: 2 }) ?? '', /2 de 2 usados/)
+  assert.match(motivoBloqueioData({ ...base, destino: '2027-01-05', pulosJaUsados: 0 }) ?? '', /Bloqueado: passa do limite/)
+  assert.equal(motivoBloqueioData({ ...base, destino: '2026-12-17', pulosJaUsados: 2 }), null) // mesma semana nunca gasta pulo
+  assert.match(motivoBloqueioData({ ...base, destino: '2026-12-21', pulosJaUsados: 0, houveMudancaDeServico: true }) ?? '', /só mudam data e horário/)
+  assert.match(motivoBloqueioData({ ...base, destino: '2026-12-10', pulosJaUsados: 0 }) ?? '', /semana anterior/)
+})
+await teste('item 4: resumo do rodapé diz Remarcação ou Pulo de banho · usa N de 2 e a linha não fica cortada', () => {
+  const b = { antes: '26/12 Ciclo da tarde', depois: '23/12 escolha o horário', taxiOriginal: true, taxiFinal: true, ehPacote: true, troca: false, servicosDepois: [], valorAtual: 75, valorNovo: 75 }
+  assert.match(resumoRemarcacao(b).linha2, /^Remarcação · /)
+  assert.match(resumoRemarcacao({ ...b, pulo: { usa: 2, limite: 2 } }).linha2, /^Pulo de banho · usa 2 de 2 · /)
+  assert.equal(resumoRemarcacao(b).linha1, '26/12 Ciclo da tarde → 23/12 escolha o horário')
+  assert.match(css, /\.rm-resumo strong \{[^}]*overflow-wrap: anywhere/)
+  assert.ok(!modal.includes("'…'"))
+})
+await teste('item 4: aviso fixo do calendário muda conforme o dia e mostra os pulos usados', () => {
+  assert.match(avisoCalendario({ classe: 'remarcacao', semanas: 0, pulosUsados: 1, limite: 2 }), /Mesma semana.*remarcação.*1 de 2 usados/)
+  assert.match(avisoCalendario({ classe: 'pulo', semanas: 2, pulosUsados: 0, limite: 2 }), /vira pulo de banho e usa 2 de 2/)
+})
+await teste('item 4: calendário mostra o motivo no clique e na linha fixa; Valor do adicional continua', () => {
+  assert.match(calendario, /bloqueadoClicado\?\.\(porque\)/)
+  assert.match(modal, /className=\{'rm-legenda' \+ \(motivoDia \? ' bloqueio' : ''\)\}/)
+  assert.match(modal, /Valor do adicional/)
+  assert.match(modal, /motivoPulo: motivoPulo\.trim\(\)/)
+  assert.match(modal, /ehPulo && motivoPulo\.trim\(\)\.length < 3/)
+})
+await teste('item 4: botão Pular banho abre a mesma janela e não existe mais regra de semana só para Remarcar', () => {
+  const agenda = ler('../pages/Agenda.tsx')
+  assert.match(agenda, /remarcar\(atendimento\) \}\}>Pular banho<\/AcaoModal>/)
+  assert.doesNotMatch(modal, /mesmaSemanaContrato|use Pular banho/)
+})
+await teste('item 4: servidor classifica a data e usa as funções do pulo (061) com limite 2, sem senha', () => {
+  const edge = readFileSync(new URL('../../../supabase/functions/remarcar-atendimento/servico.ts', import.meta.url), 'utf8')
+  const pulo = readFileSync(new URL('../../../supabase/functions/alterar-status-atendimento/pulo-dia-escolhido.ts', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../../../supabase/candidatas/pular_livre_061_20261219.sql', import.meta.url), 'utf8')
+  assert.match(edge, /classificarMudancaData\(dataAtual, intencao\.data\)/)
+  assert.match(edge, /pularDiaEscolhido\(/)
+  assert.match(edge, /if \(!ocorrencia\.data\?\.length\) return null/) // avulso segue a remarcação normal
+  assert.match(pulo, /confirmar_pulo_dia_escolhido_061/)
+  assert.match(sql, /IF n \+ semanas > 2 THEN/)
+  assert.match(sql, /'PULO_LIMITE'/)
+  assert.match(sql, /semanas := \(date_trunc\('week',p_data_escolhida/)
+  assert.match(sql, /pg_advisory_xact_lock/)
+  assert.ok(existsSync(new URL('../../../supabase/candidatas/pular_livre_061_20261219_rollback.sql', import.meta.url)))
 })
 console.log(`${n} testes da tela única do Remarcar aprovados.`)

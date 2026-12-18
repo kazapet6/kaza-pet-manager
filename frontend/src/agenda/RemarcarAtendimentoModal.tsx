@@ -12,12 +12,12 @@ import { carregarDadosDisponibilidadeComCliente } from '../motorDisponibilidade/
 import type { OpcaoDisponibilidade } from '../motorDisponibilidade/tipos.ts'
 import { remarcarAtendimento } from '../remarcacao/clienteSupabase.ts'
 import type { RemarcacaoIntent } from '../remarcacao/contrato.ts'
-import { mesmaSemanaContrato } from '../remarcacao/semanaContrato.ts'
+import { LIMITE_PULOS_SEM_ADMIN, classificarMudancaData, diasDaSemanaSeguinte, motivoBloqueioData, semanasDeDistancia } from '../remarcacao/puloDiaEscolhido.ts'
+import { previaPuloBanho } from '../statusAtendimento/clienteSupabase.ts'
 import type { AgendaDiariaAtendimento } from '../types/AgendaDiaria.ts'
 import CalendarioRemarcar from './CalendarioRemarcar.tsx'
-import { analisarSelecao, avisoSaldo, diaMes, faltaParaConfirmar, moeda, resumoRemarcacao, textoAviso } from './remarcarUmaTela.ts'
+import { analisarSelecao, avisoCalendario, avisoSaldo, diaMes, faltaParaConfirmar, moeda, resumoRemarcacao, textoAviso } from './remarcarUmaTela.ts'
 
-const MSG_SEMANA = 'Remarque dentro da mesma semana. Para a semana seguinte, use Pular banho.'
 
 export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemarcado }: { atendimento: AgendaDiariaAtendimento; onClose: () => void; onRemarcado: (data: string) => Promise<void> }) {
   const agenda = useContext(AgendaContext)
@@ -26,6 +26,9 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const [data, setData] = useState(atendimento.dataOperacional)
   const [dataEscolhida, setDataEscolhida] = useState(false)
   const [cicloId, setCicloId] = useState('')
+  const [pulosUsados, setPulosUsados] = useState<number | null>(null)
+  const [motivoPulo, setMotivoPulo] = useState('')
+  const [motivoDia, setMotivoDia] = useState<string | null>(null)
   const [funcionarioResponsavelId, setFuncionarioResponsavelId] = useState(atendimento.funcionarioResponsavelId ?? '')
   const [opcoes, setOpcoes] = useState<OpcaoDisponibilidade[]>([])
   const [opcao, setOpcao] = useState<OpcaoDisponibilidade | null>(null)
@@ -43,6 +46,16 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       .then(({ data: linhas, error }) => { if (vivo && !error && linhas) setValoresAtuais(linhas.map(l => ({ servicoId: String(l.servico_id), valorFinal: Number(l.valor_final) }))) })
     return () => { vivo = false }
   }, [atendimento.id])
+  const ehPacoteCarga = Boolean(atendimento.vinculoContrato)
+  useEffect(() => {
+    if (!ehPacoteCarga) return
+    let vivo = true
+    // A prévia do pulo devolve quantos pulos o ciclo já usou (a data usada aqui é só para a consulta).
+    void previaPuloBanho({ atendimentoId: atendimento.id, statusEsperado: atendimento.status as 'agendado' | 'confirmado', acao: 'pular_previa', inicioOperacionalEsperado: atendimento.inicio, dataEscolhida: proximaSegunda(atendimento.dataOperacional) })
+      .then((r) => { if (vivo && r.status === 'previa') setPulosUsados(r.pulosAntes ?? r.pulosUsados) })
+      .catch(() => undefined)
+    return () => { vivo = false }
+  }, [atendimento.id, atendimento.status, atendimento.inicio, atendimento.dataOperacional, ehPacoteCarga])
   const emAndamento = useRef(false)
   const sequenciaConsulta = useRef(0)
   const ciclos = useMemo(() => ciclosAtivosNaData(agenda.taxidogCiclos.map((ciclo) => ({ ...ciclo, diasSemana: agenda.taxidogCicloDias.filter((dia) => dia.cicloId === ciclo.id && dia.ativo).map((dia) => dia.diaSemana) })), data).sort((a, b) => a.ordem - b.ordem), [agenda.taxidogCiclos, agenda.taxidogCicloDias, data])
@@ -54,6 +67,11 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const analisar = (ids: string[], mantem: boolean) => analisarSelecao({ ehPacote, taxiOriginal, servicos: atendimento.servicos, ids, mantemTaxi: mantem })
   const atual = analisar(servicoIdsSel, mantemTaxi)
   const { adicional: adicionalId, retirada: removerId, troca: trocaServicos, taxiFinal, removerTaxi } = atual
+  const mudouAlgo = Boolean(adicionalId || removerId || trocaServicos || removerTaxi)
+  const classe = ehPacote ? classificarMudancaData(atendimento.dataOperacional, data) : 'remarcacao'
+  const ehPulo = classe === 'pulo'
+  const semanasPulo = ehPulo ? semanasDeDistancia(atendimento.dataOperacional, data) : 0
+  const motivoBloqueio = (valor: string) => ehPacote ? motivoBloqueioData({ original: atendimento.dataOperacional, destino: valor, pulosJaUsados: pulosUsados ?? 0, houveMudancaDeServico: mudouAlgo }) : null
   const adicionalComPrecoFixo = agenda.servicos.some(item => item.id === adicionalId && item.exigeCreditoDeServicoId)
   const listaServicos = ehPacote
     ? agenda.servicos.filter(item => contratadosIds.includes(item.id))
@@ -69,7 +87,8 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   async function consultar(p: { data: string; ciclo: string; funcionarioId: string; ids: string[]; mantem: boolean }) {
     const a = analisar(p.ids, p.mantem)
     if (a.erro) return setErro(a.erro)
-    if (ehPacote && !mesmaSemanaContrato(atendimento.dataOperacional, p.data)) return setErro(MSG_SEMANA)
+    const bloqueio = motivoBloqueio(p.data)
+    if (bloqueio) return setErro(bloqueio)
     if (!p.funcionarioId) return setErro('Selecione o funcionário responsável.')
     if (a.taxiFinal && !p.ciclo) return setErro('Selecione um ciclo TaxiDog.')
     if (a.troca && valoresAtuais === null) return setErro('Não foi possível ler os valores atuais. Feche e abra a remarcação de novo.')
@@ -122,14 +141,21 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   function alterarSelecao(ids: string[], mantem: boolean) {
     const a = analisar(ids, mantem)
     if (a.erro) { setErro(a.erro); return }
+    if (ehPacote && classificarMudancaData(atendimento.dataOperacional, data) === 'pulo' && (a.adicional || a.retirada || a.troca || a.removerTaxi)) {
+      setErro('Bloqueado: para outra semana (pulo de banho) só mudam data e horário. Escolha uma data desta semana para trocar serviços.'); return
+    }
     invalidar(); setServicoIdsSel(ids); setMantemTaxi(mantem); setCicloId('')
     if (dataEscolhida && !a.taxiFinal) void consultar({ data, ciclo: '', funcionarioId: funcionarioResponsavelId, ids, mantem })
   }
   function alternarServico(id: string) { alterarSelecao(servicoIdsSel.includes(id) ? servicoIdsSel.filter(item => item !== id) : [...servicoIdsSel, id], mantemTaxi) }
   function escolherData(valor: string) {
-    if (ehPacote && !mesmaSemanaContrato(atendimento.dataOperacional, valor)) { setErro(MSG_SEMANA); return }
+    const bloqueio = motivoBloqueio(valor)
+    if (bloqueio) { setMotivoDia(bloqueio); return }
+    setMotivoDia(null)
     invalidar(); setData(valor); setDataEscolhida(true)
+    const outraSemana = ehPacote && classificarMudancaData(atendimento.dataOperacional, valor) === 'pulo'
     if (!taxiFinal) void consultar({ data: valor, ciclo: '', funcionarioId: funcionarioResponsavelId, ids: servicoIdsSel, mantem: mantemTaxi })
+    else if (outraSemana && atendimento.taxidog) { setCicloId(atendimento.taxidog.cicloId); void consultar({ data: valor, ciclo: atendimento.taxidog.cicloId, funcionarioId: funcionarioResponsavelId, ids: servicoIdsSel, mantem: mantemTaxi }) }
     else setCicloId('')
   }
   function escolherFuncionario(valor: string) {
@@ -144,7 +170,9 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   }
   async function confirmar() {
     if (!opcao || !versoes || emAndamento.current) return
-    if (ehPacote && !mesmaSemanaContrato(atendimento.dataOperacional, data)) { setErro(MSG_SEMANA); return }
+    const bloqueio = motivoBloqueio(data)
+    if (bloqueio) { setErro(bloqueio); return }
+    if (ehPulo && motivoPulo.trim().length < 3) { setErro('Informe o motivo do pulo de banho.'); return }
     const valor = valorAdicional.trim() ? Number(valorAdicional.replace(',', '.')) : originalAdicional
     if (adicionalId && (originalAdicional === null || !valorValidoAtendimento(valor))) {
       setErro('Informe um valor válido para o adicional.')
@@ -165,6 +193,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
       ...(removerId ? { removerAdicionalId: removerId } : {}),
       ...(removerTaxi ? { removerTaxidog: true as const } : {}),
       ...(trocaServicos ? { servicoIds: servicoIdsSel, ...(novoTotal !== null ? { totalEsperado: novoTotal } : {}) } : {}),
+      ...(ehPulo ? { motivoPulo: motivoPulo.trim() } : {}),
       ...(adicionalId && originalAdicional !== null && valor !== null ? { adicional: { servicoId: adicionalId, original: originalAdicional, valor } } : {}),
       ...versoes,
     }
@@ -180,10 +209,11 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const ciclo = ciclos.find((item) => item.id === cicloId)
   const recebido = atendimento.financeiro?.totalRecebido ?? 0
   const aviso = avisoSaldo({ ehPacote, troca: trocaServicos, novoTotal, recebido })
-  const falta = faltaParaConfirmar({ funcionarioId: funcionarioResponsavelId, taxiFinal, cicloId, dataEscolhida, carregando, temOpcao: Boolean(opcao), temVersoes: Boolean(versoes),
-    calculandoValor: (Boolean(adicionalId) && originalAdicional === null) || (trocaServicos && novoTotal === null) })
+  const faltaBase = faltaParaConfirmar({ funcionarioId: funcionarioResponsavelId, taxiFinal, cicloId, dataEscolhida, carregando, temOpcao: Boolean(opcao), temVersoes: Boolean(versoes),
+    calculandoValor: (Boolean(adicionalId) && originalAdicional === null) || (trocaServicos && novoTotal === null) || (ehPacote && pulosUsados === null) })
+  const falta = faltaBase || (ehPulo && motivoPulo.trim().length < 3 ? 'Informe o motivo do pulo.' : '')
   const valorDigitado = valorAdicional.trim() ? Number(valorAdicional.replace(',', '.')) : originalAdicional
-  const quando = taxiFinal ? (ciclo?.nome ?? '…') : opcao ? minutos(opcao.horarioApresentado) : '…'
+  const quando = taxiFinal ? (ciclo?.nome ?? 'escolha o ciclo') : opcao ? minutos(opcao.horarioApresentado) : 'escolha o horário'
   const resumo = resumoRemarcacao({
     antes: `${diaMes(atendimento.dataOperacional)} ${taxiOriginal ? (atendimento.taxidog?.cicloNome ?? '') : hora(atendimento.inicio)}`.trim(),
     depois: `${diaMes(data)} ${quando}`,
@@ -191,6 +221,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
     adicionalNome: adicionalId ? nomeServico(adicionalId) : undefined, retiradaNome: removerId ? atendimento.servicos.find(item => item.id === removerId)?.nome : undefined,
     valorAdicional: adicionalId && valorDigitado !== null && Number.isFinite(valorDigitado) ? valorDigitado : null,
     valorAtual: atendimento.valorFinal, valorNovo: trocaServicos ? novoTotal : atendimento.valorFinal,
+    pulo: ehPulo ? { usa: (pulosUsados ?? 0) + semanasPulo, limite: LIMITE_PULOS_SEM_ADMIN } : null,
   })
   const manha = opcoes.filter(item => item.horarioApresentado < 720)
   const tarde = opcoes.filter(item => item.horarioApresentado >= 720)
@@ -213,8 +244,8 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
         </div>
         <div className="rm-colunas">
           <div className="rm-esquerda">
-            <CalendarioRemarcar data={data} selecionar={escolherData} permitido={ehPacote ? (valor) => mesmaSemanaContrato(atendimento.dataOperacional, valor) : undefined} destacarPermitidos={ehPacote} />
-            {ehPacote && <p className="rm-legenda">Semana permitida (seg a dom). Outra semana: use Pular banho.</p>}
+            <CalendarioRemarcar data={data} selecionar={escolherData} motivo={ehPacote ? motivoBloqueio : undefined} bloqueadoClicado={setMotivoDia} />
+            {ehPacote && <p className={'rm-legenda' + (motivoDia ? ' bloqueio' : '')} role={motivoDia ? 'alert' : 'status'}>{motivoDia ?? avisoCalendario({ classe, semanas: semanasPulo, pulosUsados, limite: LIMITE_PULOS_SEM_ADMIN })}</p>}
           </div>
           <div className="rm-direita">
             <div className="rm-linha">
@@ -231,6 +262,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
               : carregando && !opcoes.length ? <p className="rm-vazio">Consultando horários…</p>
               : !opcoes.length ? <p className="rm-vazio">Sem horário nesta data</p>
               : <div className="rm-horarios">{manha.length > 0 && <section><h4>Manhã</h4><div>{manha.map(botaoHorario)}</div></section>}{tarde.length > 0 && <section><h4>Tarde</h4><div>{tarde.map(botaoHorario)}</div></section>}</div>}
+            {ehPulo && <label className="rm-motivo-pulo">Motivo do pulo<input value={motivoPulo} maxLength={500} placeholder="Ex.: cliente viaja nesta semana" disabled={carregando} onChange={(evento) => setMotivoPulo(evento.target.value)} /></label>}
             {erro && <p className="novo-agendamento-erro rm-erro" role="alert">{erro}</p>}
           </div>
         </div>
@@ -245,3 +277,4 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
 }
 function minutos(valor: number) { return `${String(Math.floor(valor / 60)).padStart(2,'0')}:${String(valor % 60).padStart(2,'0')}` }
 function hora(valor: string) { const data = new Date(valor); return `${String(data.getHours()).padStart(2,'0')}:${String(data.getMinutes()).padStart(2,'0')}` }
+function proximaSegunda(dataIso: string) { return diasDaSemanaSeguinte(dataIso)[0] }

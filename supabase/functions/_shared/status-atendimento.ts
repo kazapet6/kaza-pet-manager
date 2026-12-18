@@ -21,13 +21,13 @@ export type AlterarStatusIntent = Base & (
 export type AlterarStatusResposta =
   | { status: 'atualizado'; atendimentoId: string; statusAnterior: StatusAtendimento; statusAtual: StatusAtendimento; reutilizado: boolean; renovacaoPendente?: boolean }
   | { status: 'conflito'; codigo: 'STATUS_ALTERADO'; mensagem: string; statusAtual: StatusAtendimento }
-  | { status: 'invalido'; codigo: 'INTENCAO_INVALIDA' | 'ATENDIMENTO_NAO_ENCONTRADO' | 'TRANSICAO_INVALIDA' | 'PAGAMENTO_INTEGRAL_PACOTE_PENDENTE' | 'PULO_INDISPONIVEL' | 'PULO_EXIGE_ADMIN' | 'AUTORIZACAO_PULO_INVALIDA' | 'ADICIONAL_JA_RECEBIDO' | 'PULO_DATA_INVALIDA' | 'PULO_CONFLITO' | 'PULO_DIA_ESCOLHIDO_INDISPONIVEL'; mensagem: string; dataConflito?: string }
+  | { status: 'invalido'; codigo: 'INTENCAO_INVALIDA' | 'ATENDIMENTO_NAO_ENCONTRADO' | 'TRANSICAO_INVALIDA' | 'PAGAMENTO_INTEGRAL_PACOTE_PENDENTE' | 'PULO_INDISPONIVEL' | 'PULO_EXIGE_ADMIN' | 'PULO_LIMITE' | 'AUTORIZACAO_PULO_INVALIDA' | 'ADICIONAL_JA_RECEBIDO' | 'PULO_DATA_INVALIDA' | 'PULO_CONFLITO' | 'PULO_DIA_ESCOLHIDO_INDISPONIVEL'; mensagem: string; dataConflito?: string }
 
 /** Prévia do pulo com dia e horário escolhidos (nada é gravado). */
 export type PreviaPulo = {
   status: 'previa'; dias: string[]; horarios: string[]; dataEscolhida: string | null; horarioEscolhido: string | null
   alvos: { ordem: number; dataNova: string; horarioNovo: string; escolhido: boolean }[]
-  cicloTermina: string | null; pulosUsados: number; limitePulos: number; exigeAdmin: boolean; conflito: { data: string; mensagem: string } | null
+  cicloTermina: string | null; pulosUsados: number; pulosAntes?: number; limitePulos: number; exigeAdmin: boolean; conflito: { data: string; mensagem: string } | null
 }
 export type PreviaPuloResposta = PreviaPulo | Extract<AlterarStatusResposta, { status: 'invalido' }>
 
@@ -80,6 +80,6 @@ export function respostaAlterarStatusValida(valor: unknown): valor is AlterarSta
   if (!objeto(valor) || !['atualizado', 'conflito', 'invalido'].includes(String(valor.status))) return false
   if (valor.status === 'atualizado') return typeof valor.atendimentoId === 'string' && statusAtendimento(valor.statusAnterior) && statusAtendimento(valor.statusAtual) && typeof valor.reutilizado === 'boolean'
   if (valor.status === 'conflito') return valor.codigo === 'STATUS_ALTERADO' && typeof valor.mensagem === 'string' && statusAtendimento(valor.statusAtual)
-  return ['INTENCAO_INVALIDA', 'ATENDIMENTO_NAO_ENCONTRADO', 'TRANSICAO_INVALIDA', 'PAGAMENTO_INTEGRAL_PACOTE_PENDENTE', 'PULO_INDISPONIVEL', 'PULO_EXIGE_ADMIN', 'AUTORIZACAO_PULO_INVALIDA', 'ADICIONAL_JA_RECEBIDO', 'PULO_DATA_INVALIDA', 'PULO_CONFLITO', 'PULO_DIA_ESCOLHIDO_INDISPONIVEL'].includes(String(valor.codigo)) && typeof valor.mensagem === 'string'
+  return ['INTENCAO_INVALIDA', 'ATENDIMENTO_NAO_ENCONTRADO', 'TRANSICAO_INVALIDA', 'PAGAMENTO_INTEGRAL_PACOTE_PENDENTE', 'PULO_INDISPONIVEL', 'PULO_EXIGE_ADMIN', 'PULO_LIMITE', 'AUTORIZACAO_PULO_INVALIDA', 'ADICIONAL_JA_RECEBIDO', 'PULO_DATA_INVALIDA', 'PULO_CONFLITO', 'PULO_DIA_ESCOLHIDO_INDISPONIVEL'].includes(String(valor.codigo)) && typeof valor.mensagem === 'string'
 }
 function objeto(valor: unknown): valor is Record<string, unknown> { return typeof valor === 'object' && valor !== null && !Array.isArray(valor) }

@@ -3,13 +3,13 @@ import { calcularDisponibilidade, calcularDisponibilidadeNoHorario, calcularPoss
 import { carregarDadosDisponibilidadeComCliente } from '../_shared/motor/supabase.ts'
 import { calcularHashRemarcacao, type RemarcacaoIntent } from '../../../frontend/src/remarcacao/contrato.ts'
 import { montarPlanoRemarcacaoRpc } from '../../../frontend/src/remarcacao/plano.ts'
-import { LIMITE_PULOS_SEM_ADMIN, diasDaSemanaSeguinte, mensagemConflitoPulo } from '../../../frontend/src/remarcacao/puloDiaEscolhido.ts'
+import { LIMITE_PULOS_SEM_ADMIN, classificarMudancaData, diasDaSemanaSeguinte, mensagemConflitoPulo } from '../../../frontend/src/remarcacao/puloDiaEscolhido.ts'
 import type { AlterarStatusIntent, AlterarStatusResposta, PreviaPuloResposta } from '../_shared/status-atendimento.ts'
 
 type Pulo = Extract<AlterarStatusIntent, { acao: 'pular_banho' }>
 type Previa = Extract<AlterarStatusIntent, { acao: 'pular_previa' }>
 type Alvo = { ordem: number; ocorrenciaId: string; atendimentoId: string; grupoId: string; petId: string; status: 'agendado' | 'confirmado'; inicioEsperado: string; responsavelAtual: string | null; dataAnterior: string; dataNova: string; horarioNovo: string; escolhido: boolean }
-type Contexto = { status: 'planejado'; cicloId: string; contratoId: string; modalidade: string; cicloTaxidogId: string | null; responsavelPadrao: string; configuracaoVersao: number; ocupacaoVersao: number; pulosUsados: number; exigeAdmin: boolean; cicloTermina: string; alvos: Alvo[] }
+type Contexto = { status: 'planejado'; semanas?: number; cicloId: string; contratoId: string; modalidade: string; cicloTaxidogId: string | null; responsavelPadrao: string; configuracaoVersao: number; ocupacaoVersao: number; pulosUsados: number; exigeAdmin: boolean; cicloTermina: string; alvos: Alvo[] }
 type Invalido = Extract<AlterarStatusResposta, { status: 'invalido' }>
 
 const invalido = (codigo: Invalido['codigo'], mensagem: string, extra: Partial<Invalido> = {}): Invalido => ({ status: 'invalido', codigo, mensagem, ...extra })
@@ -64,7 +64,7 @@ async function planejarAlvo(ctx: Contexto, alvo: Alvo, ids: string[], admin: Sup
 }
 
 async function planejar(admin: SupabaseClient, atendimentoId: string, usuarioId: string, inicio: string, autorizado: boolean, data: string, horario: string) {
-  const { data: ctx, error } = await admin.rpc('planejar_pulo_dia_escolhido_060', { p_atendimento_id: atendimentoId, p_usuario_id: usuarioId, p_inicio_esperado: inicio, p_autorizado: autorizado, p_data_escolhida: data, p_horario: horario })
+  const { data: ctx, error } = await admin.rpc('planejar_pulo_dia_escolhido_061', { p_atendimento_id: atendimentoId, p_usuario_id: usuarioId, p_inicio_esperado: inicio, p_autorizado: autorizado, p_data_escolhida: data, p_horario: horario })
   return { ctx, error }
 }
 
@@ -75,17 +75,19 @@ export async function previaPuloDiaEscolhido(intencao: Previa, usuarioId: string
   if (!dataAtual) return invalido('PULO_INDISPONIVEL', 'Atendimento não encontrado. Atualize a Agenda.')
   const dias = diasDaSemanaSeguinte(dataAtual)
   const dataEscolhida = intencao.dataEscolhida ?? null
-  if (dataEscolhida && !dias.includes(dataEscolhida)) return invalido('PULO_DATA_INVALIDA', 'Escolha um dia da semana seguinte (segunda a domingo).')
+  // Item 4: qualquer semana DEPOIS da semana do banho vale como pulo; a mesma semana é remarcação.
+  if (dataEscolhida && classificarMudancaData(dataAtual, dataEscolhida) !== 'pulo') return invalido('PULO_DATA_INVALIDA', 'Para a mesma semana use a remarcação; datas de semanas anteriores não são permitidas.')
   const dia = dataEscolhida ?? dias[0]
   const horarioBase = intencao.horarioEscolhido ?? '08:00'
   const { ctx, error } = await planejar(admin, intencao.atendimentoId, usuarioId, inicio, podeAutorizar, dia, horarioBase)
   if (error) { if (funcaoAusente(error)) return indisponivelNoBanco(); throw error }
   if (ctx?.status !== 'planejado') {
+    if (ctx?.codigo === 'PULO_LIMITE') return { status: 'previa', dias, horarios: [], dataEscolhida, horarioEscolhido: null, alvos: [], cicloTermina: null, pulosUsados: Number((ctx as { pulosUsados?: number }).pulosUsados ?? LIMITE_PULOS_SEM_ADMIN), pulosAntes: Number((ctx as { pulosUsados?: number }).pulosUsados ?? LIMITE_PULOS_SEM_ADMIN), limitePulos: LIMITE_PULOS_SEM_ADMIN, exigeAdmin: false, conflito: { data: dia, mensagem: String(ctx.mensagem) } }
     if (ctx?.codigo === 'PULO_EXIGE_ADMIN') return { status: 'previa', dias, horarios: [], dataEscolhida, horarioEscolhido: null, alvos: [], cicloTermina: null, pulosUsados: LIMITE_PULOS_SEM_ADMIN, limitePulos: LIMITE_PULOS_SEM_ADMIN, exigeAdmin: true, conflito: null }
     return ctx as Invalido
   }
   const c = ctx as Contexto
-  const base = { status: 'previa' as const, dias, limitePulos: LIMITE_PULOS_SEM_ADMIN, exigeAdmin: c.exigeAdmin, pulosUsados: c.pulosUsados }
+  const base = { status: 'previa' as const, dias, limitePulos: LIMITE_PULOS_SEM_ADMIN, exigeAdmin: c.exigeAdmin, pulosUsados: c.pulosUsados, pulosAntes: c.pulosUsados - (c.semanas ?? 1) }
   if (!dataEscolhida) return { ...base, horarios: [], dataEscolhida: null, horarioEscolhido: null, alvos: [], cicloTermina: null, conflito: null }
 
   // Horários livres no dia escolhido para a ocorrência pulada (as ocorrências movidas liberam seus lugares).
@@ -120,7 +122,7 @@ export async function pularDiaEscolhido(intencao: Pulo, usuarioId: string, autor
   const chave = await chaveEstavel(['pulo', '060', intencao.atendimentoId, inicio, dataEscolhida, horarioEscolhido].join(':'))
   const argumentos = { p_atendimento_id: intencao.atendimentoId, p_usuario_id: usuarioId, p_inicio_esperado: inicio, p_data_escolhida: dataEscolhida, p_horario: horarioEscolhido }
   const confirmar = async (contexto: unknown, planos: unknown[]) => {
-    const { data, error } = await admin.rpc('confirmar_pulo_dia_escolhido_060', { ...argumentos, p_chave: chave, p_motivo: intencao.motivo, p_autorizado: autorizado, p_contexto: contexto, p_planos: planos })
+    const { data, error } = await admin.rpc('confirmar_pulo_dia_escolhido_061', { ...argumentos, p_chave: chave, p_motivo: intencao.motivo, p_autorizado: autorizado, p_contexto: contexto, p_planos: planos })
     if (error) { if (funcaoAusente(error)) return indisponivelNoBanco(); throw error }
     return data as AlterarStatusResposta
   }

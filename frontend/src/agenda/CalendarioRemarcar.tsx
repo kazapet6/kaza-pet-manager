@@ -7,7 +7,7 @@ function hojeCivil() {
 }
 
 /** Calendário pequeno do Remarcar. Dias para os quais `permitido` devolve false ficam apagados e não clicáveis; o resto da semana permitida ganha um fundo leve. */
-export default function CalendarioRemarcar({ data, selecionar, permitido, destacarPermitidos }: { data: string; selecionar: (valor: string) => void; permitido?: (valor: string) => boolean; destacarPermitidos?: boolean }) {
+export default function CalendarioRemarcar({ data, selecionar, permitido, destacarPermitidos, motivo, bloqueadoClicado }: { data: string; selecionar: (valor: string) => void; permitido?: (valor: string) => boolean; destacarPermitidos?: boolean; motivo?: (valor: string) => string | null; bloqueadoClicado?: (motivo: string) => void }) {
   const [ano, mes] = data.split('-').map(Number)
   const [visivel, setVisivel] = useState({ ano, mes: mes - 1 })
   const dias = diasDoCalendario(visivel.ano, visivel.mes)
@@ -21,10 +21,11 @@ export default function CalendarioRemarcar({ data, selecionar, permitido, destac
     </header>
     <div className="rm-calendario-semana">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((letra, indice) => <span key={indice}>{letra}</span>)}</div>
     <div className="rm-calendario-dias">{dias.map((dia) => {
-      const liberado = permitido ? permitido(dia.data) : true
+      const porque = motivo ? motivo(dia.data) : null
+      const liberado = porque === null && (permitido ? permitido(dia.data) : true)
       const classes = [dia.mesAtual ? '' : 'outro-mes', dia.data === hoje ? 'hoje' : '', dia.data === data ? 'selecionado' : '', liberado && destacarPermitidos ? 'semana' : '', liberado ? '' : 'apagado'].filter(Boolean).join(' ')
-      return <button type="button" key={dia.data} className={classes} disabled={!liberado} aria-pressed={dia.data === data} aria-label={dia.data.split('-').reverse().join('/')}
-        onClick={() => { selecionar(dia.data); if (!dia.mesAtual) { const [a, m] = dia.data.split('-').map(Number); setVisivel({ ano: a, mes: m - 1 }) } }}>{dia.dia}</button>
+      return <button type="button" key={dia.data} className={classes} disabled={!liberado && !porque} aria-disabled={!liberado} title={porque ?? undefined} aria-pressed={dia.data === data} aria-label={dia.data.split('-').reverse().join('/')}
+        onClick={() => { if (!liberado) { if (porque) bloqueadoClicado?.(porque); return } selecionar(dia.data); if (!dia.mesAtual) { const [a, m] = dia.data.split('-').map(Number); setVisivel({ ano: a, mes: m - 1 }) } }}>{dia.dia}</button>
     })}</div>
   </section>
 }

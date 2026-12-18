@@ -84,3 +84,26 @@ export function mensagemConflitoPulo(dataConflito: string | null): string {
     ? `Não há horário livre em ${formatarDataCompleta(dataConflito)}. Nada foi alterado.`
     : 'Não foi possível reprogramar todos os banhos. Nada foi alterado.'
 }
+
+// ---- Item 4 (remarcar e pular em uma acao so) ----
+/** Quantas semanas civis (segunda a domingo) o destino está depois da data original. 0 = mesma semana; negativo = antes. */
+export function semanasDeDistancia(original: string, destino: string): number {
+  return Math.round((segunda(dia(destino)) - segunda(dia(original))) / 7)
+}
+export type ClasseMudancaData = 'remarcacao' | 'pulo' | 'anterior'
+/** Mesma semana = remarcação; semana depois = pulo de banho; semana antes = não permitida. */
+export function classificarMudancaData(original: string, destino: string): ClasseMudancaData {
+  const s = semanasDeDistancia(original, destino)
+  return s === 0 ? 'remarcacao' : s > 0 ? 'pulo' : 'anterior'
+}
+/** Por que um dia do calendário não pode ser escolhido (null = pode). Mesma lógica do servidor (função planejar_pulo_dia_escolhido_061). */
+export function motivoBloqueioData(entrada: { original: string; destino: string; pulosJaUsados: number; houveMudancaDeServico: boolean }): string | null {
+  const s = semanasDeDistancia(entrada.original, entrada.destino)
+  if (s < 0) return 'Bloqueado: esta data é de uma semana anterior ao banho. Escolha esta semana ou as seguintes.'
+  if (s === 0) return null
+  if (entrada.houveMudancaDeServico) return 'Bloqueado: para outra semana (pulo de banho) só mudam data e horário. Desfaça a troca de serviço ou do TaxiDog.'
+  if (entrada.pulosJaUsados + s > LIMITE_PULOS_SEM_ADMIN) {
+    return `Bloqueado: passa do limite de pulos do ciclo (${entrada.pulosJaUsados} de ${LIMITE_PULOS_SEM_ADMIN} usados; esta data usaria ${s}).`
+  }
+  return null
+}

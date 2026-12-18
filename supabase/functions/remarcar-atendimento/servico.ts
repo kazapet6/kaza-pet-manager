@@ -6,9 +6,53 @@ import { montarPlanoRemarcacaoRpc } from '../../../frontend/src/remarcacao/plano
 import { carregarDadosPrecificacaoComCliente } from '../_shared/motor/precificacaoSupabase.ts'
 import { calcularPrecificacao } from '../_shared/motor/precificacao.ts'
 import { ErroCadastroPetIncompleto } from '../_shared/motor/cadastroPet.ts'
+import { classificarMudancaData } from '../../../frontend/src/remarcacao/puloDiaEscolhido.ts'
+import { pularDiaEscolhido } from '../alterar-status-atendimento/pulo-dia-escolhido.ts'
 
 type Linha = Record<string, unknown>
+/**
+ * Item 4: uma ação só. Pacote + data de OUTRA semana (depois da semana do banho) = pulo de banho,
+ * executado pelas mesmas funções do pulo (confirmar_pulo_dia_escolhido_061). Mesma semana = remarcação normal.
+ * Devolve null quando não é pulo (segue a remarcação normal).
+ */
+async function tentarPulo(intencao: RemarcacaoIntent, admin: SupabaseClient, operadorId?: string): Promise<RemarcacaoResposta | null> {
+  const ocorrencia = await admin.from('contrato_ciclo_ocorrencias').select('id').eq('atendimento_id', intencao.atendimentoId).limit(1)
+  if (ocorrencia.error) throw ocorrencia.error
+  if (!ocorrencia.data?.length) return null // atendimento avulso: qualquer data vale como remarcação
+  const atual = await admin.from('atendimentos').select('grupos_agendamento(data_operacional)').eq('id', intencao.atendimentoId).maybeSingle()
+  if (atual.error) throw atual.error
+  const g = (atual.data as { grupos_agendamento?: { data_operacional?: string } | { data_operacional?: string }[] } | null)?.grupos_agendamento
+  const dataAtual = (Array.isArray(g) ? g[0] : g)?.data_operacional
+  if (!dataAtual) return null
+  const classe = classificarMudancaData(dataAtual, intencao.data)
+  if (classe === 'remarcacao') return null
+  if (classe === 'anterior') return invalida('Bloqueado: esta data é de uma semana anterior ao banho. Escolha esta semana ou as seguintes.')
+  if (!operadorId) return invalida('Operador não identificado.')
+  if (!intencao.motivoPulo) return invalida('Informe o motivo do pulo de banho.')
+  if (intencao.removerAdicionalId || intencao.adicional || intencao.servicoIds || intencao.removerTaxidog) {
+    return invalida('Para outra semana (pulo de banho) só mudam data e horário. Faça a troca de serviço em outra remarcação.')
+  }
+  let horario = intencao.horarioEscolhido
+  if (horario === null && intencao.modalidade === 'taxidog' && intencao.cicloTaxidogId) {
+    const ciclo = await admin.from('taxidog_ciclos').select('coleta_inicio').eq('id', intencao.cicloTaxidogId).maybeSingle()
+    if (ciclo.error) throw ciclo.error
+    const [h, m] = String(ciclo.data?.coleta_inicio ?? '').split(':').map(Number)
+    if (Number.isFinite(h) && Number.isFinite(m)) horario = h * 60 + m
+  }
+  if (horario === null || !Number.isFinite(horario)) return invalida('Escolha o horário do banho.')
+  const hhmm = String(Math.floor(horario / 60)).padStart(2, '0') + ':' + String(horario % 60).padStart(2, '0')
+  const resposta = await pularDiaEscolhido({ atendimentoId: intencao.atendimentoId, statusEsperado: intencao.statusEsperado, acao: 'pular_banho', motivo: intencao.motivoPulo,
+    inicioOperacionalEsperado: intencao.inicioOperacionalEsperado, dataEscolhida: intencao.data, horarioEscolhido: hhmm }, operadorId, false, admin)
+  if (resposta.status === 'atualizado') {
+    return { status: 'remarcado', codigo: 'REMARCADO', tipo: 'pulo', atendimentoId: intencao.atendimentoId, grupoAgendamentoId: intencao.grupoAgendamentoIdEsperado,
+      funcionarioResponsavelId: intencao.funcionarioResponsavelId, dataOperacional: intencao.data, horarioConfirmado: horario, conclusaoPrevista: horario, versaoOcupacao: 0, reutilizadoPorIdempotencia: resposta.reutilizado }
+  }
+  if (resposta.status === 'conflito') return { status: 'conflito', codigo: 'ATENDIMENTO_ALTERADO', mensagem: resposta.mensagem }
+  return { status: 'invalido', codigo: 'INTENCAO_INVALIDA', mensagem: resposta.mensagem }
+}
 export async function remarcarComBackendConfiavel(intencao: RemarcacaoIntent, admin: SupabaseClient, operadorId?: string): Promise<RemarcacaoResposta> {
+  const pulo = await tentarPulo(intencao, admin, operadorId)
+  if (pulo) return pulo
   const hash = await calcularHashRemarcacao(intencao)
   const idempotencia = await admin.from('atendimento_remarcacoes').select('hash_requisicao, resposta').eq('chave_idempotencia', intencao.chaveIdempotencia).maybeSingle()
   if (idempotencia.error) throw idempotencia.error

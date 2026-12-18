@@ -60,8 +60,10 @@ export function resumoRemarcacao(p: {
   ehPacote: boolean; troca: boolean
   servicosDepois: string[]; adicionalNome?: string; retiradaNome?: string; valorAdicional?: number | null
   valorAtual: number; valorNovo: number | null
+  pulo?: { usa: number; limite: number } | null
 }): { linha1: string; linha2: string } {
   const partes: string[] = []
+  partes.push(p.pulo ? `Pulo de banho · usa ${p.pulo.usa} de ${p.pulo.limite}` : 'Remarcação')
   partes.push(p.taxiFinal ? `Com TaxiDog${p.cicloNome ? ' · ' + p.cicloNome : ''}` : p.taxiOriginal ? 'Sem TaxiDog (será tirado)' : 'Sem TaxiDog')
   if (p.adicionalNome) partes.push(`+ ${p.adicionalNome}${p.valorAdicional != null ? ' · ' + moeda(p.valorAdicional) : ''}`)
   if (p.retiradaNome) partes.push(`− ${p.retiradaNome}`)
@@ -69,4 +71,11 @@ export function resumoRemarcacao(p: {
   if (p.troca) partes.push(p.valorNovo === null ? 'valor calculando…' : p.valorNovo === p.valorAtual ? `valor ${moeda(p.valorAtual)} (não muda)` : `valor ${moeda(p.valorNovo)} (era ${moeda(p.valorAtual)})`)
   else if (!p.adicionalNome) partes.push(`valor ${moeda(p.valorAtual)} (não muda)`)
   return { linha1: `${p.antes} → ${p.depois}`, linha2: partes.join(' · ') }
+}
+
+/** Texto fixo abaixo do calendário (pacote): explica a regra da semana, o que o dia escolhido vai ser e quantos pulos sobram. */
+export function avisoCalendario(p: { classe: 'remarcacao' | 'pulo' | 'anterior'; semanas: number; pulosUsados: number | null; limite: number }): string {
+  const sobra = p.pulosUsados === null ? '' : ` Pulos do ciclo: ${p.pulosUsados} de ${p.limite} usados.`
+  if (p.classe === 'pulo') return `Esta data é de outra semana: vira pulo de banho e usa ${p.semanas} de ${p.limite}.${sobra}`
+  return `Mesma semana (seg a dom): remarcação. Outra semana vira pulo de banho (limite de ${p.limite} por ciclo).${sobra}`
 }

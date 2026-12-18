@@ -14,7 +14,7 @@ if (!url || !anonKey || !serviceRoleKey) throw new Error('Configuracao segura da
 const opcoes = { auth: { persistSession: false, autoRefreshToken: false } }
 const auth = createClient(url, anonKey, opcoes)
 const admin = createClient(url, serviceRoleKey, opcoes)
-const origens = criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS'))
+const origens = new Set([...criarOrigensPermitidas(Deno.env.get('ALLOWED_ORIGINS')), 'https://hml.kazapetcare.com.br']) // soma a origem do site de testes (HML); não substitui nenhuma
 const assinador = await criarAssinadorRenovacao(serviceRoleKey)
 
 Deno.serve(criarHandlerStatus({

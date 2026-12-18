@@ -290,7 +290,7 @@ function Detalhes({ atendimento, timezone, fechar, executarAcao, pularBanho, rem
               {podeRemarcar && <AcaoModal variante="primario" icone="remarcar" disabled={atualizando} onClick={() => remarcar(atendimento)}>Remarcar atendimento</AcaoModal>}
             </div></div>
             {podePular && <div className="agenda-acoes-grupo"><small>Rotina do pacote</small><div className="agenda-acoes-linha">
-              <AcaoModal variante="especial" icone="pular" disabled={atualizando} onClick={() => { setMensagem(null); setPuloAberto(true) }}>Pular banho</AcaoModal>
+              <AcaoModal variante="especial" icone="pular" disabled={atualizando} onClick={() => { setMensagem(null); remarcar(atendimento) }}>Pular banho</AcaoModal>
             </div><small>Reprograma o ciclo sem liberar créditos.</small></div>}
             {(podeFalta || podeCancelar) && <div className="agenda-acoes-grupo"><small>Ocorrências</small><div className="agenda-acoes-linha">
               {podeFalta && <AcaoModal variante="perigo" icone="falta" disabled={atualizando} onClick={() => { setMensagem(null); setConfirmacao('registrar_falta') }}>Registrar falta</AcaoModal>}

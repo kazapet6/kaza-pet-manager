@@ -19,7 +19,7 @@ export function criarHandlerRemarcacao(deps: DependenciasRemarcacao, origens: Re
     let corpo: unknown; try { corpo = await request.json() } catch { return json(400, invalida('JSON invalido.'), cors) }
     const intencao = lerRemarcacaoIntent(corpo)
     if (!intencao) return json(400, invalida('Intencao de remarcacao invalida.'), cors)
-    if ((intencao.removerAdicionalId || intencao.removerTaxidog || intencao.servicoIds) && !usuario.id) return json(403, { mensagem: 'Operador não identificado.' }, cors)
+    if ((intencao.removerAdicionalId || intencao.removerTaxidog || intencao.servicoIds || intencao.motivoPulo) && !usuario.id) return json(403, { mensagem: 'Operador não identificado.' }, cors)
     try { return json(200, await deps.remarcar(intencao, usuario.id), cors) } catch (erro) {
       console.error({ evento: 'remarcacao_edge_erro', tipo: erro instanceof Error ? erro.name : 'ErroDesconhecido', mensagem: 'Falha interna durante a remarcacao.' })
       return json(500, { mensagem: 'Nao foi possivel remarcar o atendimento.' }, cors)

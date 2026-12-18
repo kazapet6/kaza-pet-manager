@@ -20,10 +20,12 @@ export type RemarcacaoIntent = {
   readonly servicoIds?: readonly string[]
   /** Valor total que a tela mostrou ao dono; o servidor recusa se o calculo for diferente. */
   readonly totalEsperado?: number
+  /** Quando a data é de OUTRA semana o servidor trata como pulo de banho e exige este motivo (3 a 500 letras). */
+  readonly motivoPulo?: string
 }
 
 export type RemarcacaoResposta =
-  | { status: 'remarcado'; codigo: 'REMARCADO'; valorAntes?: number; valorDepois?: number; totalRecebido?: number; saldoADevolver?: number; atendimentoId: string; grupoAgendamentoId: string; funcionarioResponsavelId: string; dataOperacional: string; horarioConfirmado: number; conclusaoPrevista: number; versaoOcupacao: number; reutilizadoPorIdempotencia: boolean }
+  | { status: 'remarcado'; codigo: 'REMARCADO'; tipo?: 'remarcacao' | 'pulo'; pulosUsados?: number; valorAntes?: number; valorDepois?: number; totalRecebido?: number; saldoADevolver?: number; atendimentoId: string; grupoAgendamentoId: string; funcionarioResponsavelId: string; dataOperacional: string; horarioConfirmado: number; conclusaoPrevista: number; versaoOcupacao: number; reutilizadoPorIdempotencia: boolean }
   | { status: 'disponibilidade_alterada'; codigo: 'HORARIO_INDISPONIVEL' | 'CICLO_TAXIDOG_INVALIDO'; mensagem: string; versaoOcupacaoAtual: number }
   | { status: 'configuracao_alterada'; codigo: 'CONFIGURACAO_ALTERADA'; mensagem: string; versaoConfiguracaoAtual: number }
   | { status: 'conflito'; codigo: 'ATENDIMENTO_ALTERADO' | 'IDEMPOTENCIA_CONFLITANTE'; mensagem: string }
@@ -42,6 +44,7 @@ export function lerRemarcacaoIntent(valor: unknown): RemarcacaoIntent | null {
   if (servicoIds !== undefined && (!Array.isArray(servicoIds) || servicoIds.length < 1 || servicoIds.length > 20 || !servicoIds.every((id) => uuid(texto(id))) || new Set(servicoIds).size !== servicoIds.length)) return null
   if (valor.removerTaxidog !== undefined && valor.removerTaxidog !== true) return null
   if (valor.totalEsperado !== undefined && !precoValido(valor.totalEsperado)) return null
+  if (valor.motivoPulo !== undefined && (typeof valor.motivoPulo !== 'string' || valor.motivoPulo.trim().length < 3 || valor.motivoPulo.length > 500)) return null
   const intencao: RemarcacaoIntent = {
     chaveIdempotencia: texto(valor.chaveIdempotencia), atendimentoId: texto(valor.atendimentoId),
     grupoAgendamentoIdEsperado: texto(valor.grupoAgendamentoIdEsperado), statusEsperado: status!,
@@ -57,6 +60,7 @@ export function lerRemarcacaoIntent(valor: unknown): RemarcacaoIntent | null {
     ...(valor.removerTaxidog === true ? { removerTaxidog: true as const } : {}),
     ...(servicoIds !== undefined ? { servicoIds: (servicoIds as unknown[]).map(texto) } : {}),
     ...(valor.totalEsperado !== undefined ? { totalEsperado: Number(valor.totalEsperado) } : {}),
+    ...(valor.motivoPulo !== undefined ? { motivoPulo: String(valor.motivoPulo).trim() } : {}),
   }
   return modalidade && status && validarRemarcacaoIntent(intencao) ? intencao : null
 }
