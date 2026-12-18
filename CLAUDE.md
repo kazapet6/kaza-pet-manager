@@ -8,12 +8,27 @@ O dono do projeto **não é programador**. Estas regras valem para toda conversa
 - **Explicar o que vai fazer antes de fazer.**
 - Fazer **uma mudança por vez**, com uma explicação curta do que mudou e de como foi testado.
 
-## Autorização (sempre antes de agir)
+## Autorização
 
-- Pedir autorização do dono **antes de qualquer mudança no código**.
-- Pedir autorização **antes de qualquer comando que altere o banco, o GitHub ou a hospedagem**.
-- **Nunca** mexer no banco de produção nem publicar em produção sem o dono dizer **"sim"** claramente.
+### O que o Claude Code faz sem pedir (dia a dia)
+
+- Ler arquivos, alterar código **somente em branch de trabalho** (nunca direto na `producao` nem na `main`), rodar build, lint e testes, e fazer commits e branches **só no computador do dono**.
+- As permissões estão em `.claude/settings.json`. Se um comando não estiver liberado lá, o Claude Code pergunta.
+
+### O que o Claude Code sempre pede antes de fazer
+
+- `git push` (enviar ao GitHub), qualquer comando de banco (`psql`, `supabase`), `docker`, `gh`, chamadas ao Coolify, e **apagar arquivos**.
+- Qualquer comando que altere o banco, o GitHub ou a hospedagem.
 - Sempre **testar primeiro no ambiente de testes** (hml.kazapetcare.com.br).
+
+### REGRA FIXA da produção (não muda, não se negocia)
+
+O dono aprova a produção **somente em dois pontos**:
+
+1. O botão **"Approve"** do ambiente `publicacao-comercial` no GitHub.
+2. O **"sim"** claro do dono para **mudar o banco real** (produção).
+
+Fora desses dois pontos, o Claude Code **nunca** publica nem altera a produção. Também **nunca** aprova nada no lugar do dono, **nunca** troca a imagem no Coolify de produção (o dono faz) e **nunca** mexe no banco de produção sem o "sim". Se houver dúvida se algo é produção, tratar como produção e perguntar.
 
 ## Segurança
 
@@ -36,3 +51,23 @@ O dono do projeto **não é programador**. Estas regras valem para toda conversa
 - **Hospedagem:** Coolify, com imagem publicada em `ghcr.io/kazapet6/kaza-pet-manager/comercial`
 - **Versão em produção hoje:** commit `f389003` (04/12/2026)
 - O sistema **já está em uso real na loja, com clientes reais**. Qualquer erro afeta o dia a dia da loja.
+
+## Roteiro de publicação (resumo)
+
+O roteiro completo, com as perguntas ainda sem resposta, está em `documentos/ROTEIRO-DE-PUBLICACAO.md`. Leia-o antes de qualquer publicação.
+
+**Modo autônomo (em uso):** o fluxo (branch de trabalho → branch `homologacao` → `producao`, sempre o mesmo SHA testado na HML) está em `documentos/MODO-AUTONOMO.md`.
+
+**Situação e decisões do dono (atualizado em 08/12/2026):**
+- **Concluído:** "Required reviewers" ligado, **sem bypass de administrador**, no ambiente `publicacao-comercial`; branch `homologacao` criada (idêntica à `producao`, commit `3728fbf`); HML trocada para essa branch no Coolify.
+- A HML **se atualiza sozinha**: cada envio para a branch `homologacao` dispara um deploy por webhook (confirmado no histórico do Coolify). Não há nada novo a configurar. O painel do Coolify continua só por túnel; **não propor** abri-lo à internet.
+- A HML e a produção ficam **na mesma VPS**: como cada envio para a `homologacao` dispara um build, **enviar código para a `homologacao` fora do horário de pico** da loja.
+- O trabalho da Agenda que só existia na HML antiga está guardado na branch **`agenda-guardada`**. **Não levar para produção** sem o dono pedir.
+- `git push` continua pedindo permissão do dono a cada envio.
+
+- **Testes (HML):** o Coolify (ambiente `homologacao`) monta o site a partir da branch **`homologacao`**, usando `Dockerfile.hml`, e se atualiza sozinho (webhook). Usa o Supabase `jgtctzqieyorhvqxjbpk`. Como a `homologacao` parte idêntica à `producao`, testar nela é testar o código que roda na loja. O **banco** da HML pode estar diferente do de produção (a conferir). A branch antiga `integracao/comercial-mensageria-hml-20261127` continua guardada no GitHub, sem uso. Pendência: a validação automática de pull requests (`.github/workflows/validar-imagens.yml`) ainda aponta para essa branch antiga.
+- **Produção:** o workflow manual "Publicar imagem comercial" (GitHub Actions) exige o SHA completo do commit, roda testes e publica a imagem `ghcr.io/kazapet6/kaza-pet-manager/comercial:<SHA>` pelo ambiente `publicacao-comercial`. Usa o Supabase `fdnjhnzigveoypdkdwkq`. O workflow não mexe no Supabase nem no Coolify.
+- **Trocar a versão no Coolify:** serviço "Kaza Pet Comercial - 78a80a8" → Edit Compose File → trocar o SHA na linha `image:` → Save → "Restart current version". Anotar o SHA anterior antes. **Não mexer** na aplicação "kaza-pet-manager:main-…" nem no serviço "KAZA PET - Natal 2026" (a investigar).
+- **Banco e Edge Functions:** migrations ficam em `supabase/migrations/`. Na produção, quem aplica é o dono, no PowerShell dele (a senha nunca vai ao chat). Sempre HML primeiro e backup antes (`scripts/backup-producao-privado.ps1`). O comando `supabase` não está instalado: usar `npx --yes supabase@2.122.1`. O método exato dos scripts de migration está a confirmar.
+- **Voltar atrás:** produção atual `f389003d6ba94e0bebb0b96d593aad4c4a00af2f`; versão de volta conhecida `59710b14f1296d86f19e84e33ea8d9dc55f49629` (perde o ajuste do tablet e o rótulo "+ Vender pacote"; ainda não testada). O banco não tem "desfazer": corrige-se para frente, com backup.
+- **Não supor:** o que os arquivos não mostram (quem aprova no GitHub, o que já está aplicado em cada banco, como o workflow é disparado) deve ser perguntado ao dono, nunca assumido.
