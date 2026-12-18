@@ -81,8 +81,15 @@ export function criarHandlerAcoes(d: Deps, origens: ReadonlySet<string>) {
         return json(200, await d.executar("financeiro_categoria_salvar", { p_usuario: user.id, p_id: b.id ?? null, p_nome: b.nome, p_ativa: b.ativa ?? null }), cors)
       }
       // ---- Redesenho: leituras e chave geral da cobrança ----
-      const LEITURAS: Record<string, string> = { devendo_contagem: "financeiro_devendo_contagem", a_receber: "financeiro_a_receber", perdoadas: "financeiro_perdoadas", cobranca_painel: "financeiro_cobranca_painel" }
+      const LEITURAS: Record<string, string> = { devendo_contagem: "financeiro_devendo_contagem", a_receber: "financeiro_a_receber", perdoadas: "financeiro_perdoadas", cobranca_painel: "financeiro_cobranca_painel", saldos_a_resolver: "financeiro_saldos_a_resolver" }
       if (typeof b.acao === "string" && LEITURAS[b.acao]) return json(200, await d.executar(LEITURAS[b.acao], {}), cors)
+      if (b.acao === "saldo_resolver") {
+        // Marca um saldo (cliente pagou a mais depois de remarcar/trocar servico) como resolvido. Nao move dinheiro.
+        const obs = typeof b.observacao === "string" ? b.observacao.trim() : ""
+        if (!uuid(b.id)) return invalido()
+        if (obs.length < 3 || obs.length > 500) return json(400, { status: "invalido", codigo: "OBSERVACAO_OBRIGATORIA", mensagem: "Escreva como o saldo foi resolvido (mínimo 3 letras)." }, cors)
+        return json(200, await d.executar("financeiro_saldo_resolver", { p_usuario: user.id, p_id: b.id, p_observacao: obs }), cors)
+      }
       if (b.acao === "dre_serie") {
         if (!dia(b.mes)) return invalido()
         return json(200, await d.executar("financeiro_dre_serie", { p_mes: b.mes }), cors)

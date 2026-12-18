@@ -8,6 +8,10 @@ export type AvisoAR = { id: string; tipo: 'desconhece_cobranca' | 'quer_falar_eq
 export type AReceber = { hoje: string; devendoTotal: number; aVencerTotal: number; devedores: DevedorAR[]; aVencer: AVencerAR[]; avisos: AvisoAR[] }
 export type Perdoada = { id: string; cliente: string | null; valor: number; data: string; motivo: string | null; quem: string | null }
 
+export type SaldoAR = { id: string; atendimentoId: string; cliente: string | null; pet: string | null; origem: 'remarcacao' | 'troca_servico' | 'adicional'; saldo: number; recebido: number; valorDepois: number; data: string }
+export type SaldosAR = { total: number; itens: SaldoAR[] }
+export const ROTULO_ORIGEM: Record<SaldoAR['origem'], string> = { remarcacao: 'Remarcação', troca_servico: 'Troca de serviço', adicional: 'Adicional' }
+
 export const ROTULO_COBRANCA: Record<EstadoCobranca, string> = { ativa: 'Ativa', pausada: 'Pausada', fora_do_piloto: 'Fora do piloto', desligada: 'Desligada' }
 export const ROTULO_BOTAO: Record<AvisoAR['tipo'], string> = { desconhece_cobranca: 'Desconheço esta cobrança', quer_falar_equipe: 'Falar com a equipe' }
 
@@ -72,4 +76,19 @@ export function dataHoraBR(iso: string): string {
   const d = new Date(iso); if (Number.isNaN(d.getTime())) return '—'
   const f = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
   return f.replace(',', ' às')
+}
+
+/** Saldos a resolver (cliente pagou a mais depois de uma mudança). Formato estranho vira null. */
+export function lerSaldos(d: unknown): SaldosAR | null {
+  if (!obj(d) || d.status !== 'ok' || !Array.isArray(d.itens)) return null
+  const total = num(d.total)
+  if (total === null) return null
+  const itens: SaldoAR[] = []
+  for (const x of d.itens) {
+    const saldo = obj(x) ? num(x.saldo) : null, recebido = obj(x) ? num(x.recebido) : null, valorDepois = obj(x) ? num(x.valorDepois) : null
+    if (!obj(x) || typeof x.id !== 'string' || typeof x.atendimentoId !== 'string' || saldo === null || recebido === null || valorDepois === null || !dia(x.data) ||
+      (x.origem !== 'remarcacao' && x.origem !== 'troca_servico' && x.origem !== 'adicional')) return null
+    itens.push({ id: x.id, atendimentoId: x.atendimentoId, cliente: txt(x.cliente), pet: txt(x.pet), origem: x.origem, saldo, recebido, valorDepois, data: x.data })
+  }
+  return { total, itens }
 }

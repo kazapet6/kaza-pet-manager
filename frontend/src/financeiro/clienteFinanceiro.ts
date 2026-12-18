@@ -17,6 +17,7 @@ export type AcaoFinanceiro =
   | { acao: 'perdoar'; tipo: 'pacote' | 'avulso'; id: string; motivo: string; senha: string; chaveIdempotencia: string }
   | { acao: 'retomar'; avisoId?: string; cicloId?: string; atendimentoId?: string }
   | { acao: 'resolver'; avisoId: string; retomar?: boolean }
+  | { acao: 'saldo_resolver'; id: string; observacao: string }
 
 /** Ações que alteram dados (perdoar, retomar cobrança, resolver aviso). A senha só viaja nesta chamada e nunca é guardada. */
 export async function executarAcaoFinanceiro(corpo: AcaoFinanceiro): Promise<{ status: string; mensagem?: string; codigo?: string }> {
