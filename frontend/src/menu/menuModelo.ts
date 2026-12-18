@@ -56,6 +56,12 @@ export function abertosPara(menu: SecaoMenu[], pagina: string): string[] {
   const { secao, submenu } = localizar(menu, pagina)
   return [secao ?? 'dia-a-dia', ...(submenu ? [submenu] : [])]
 }
+/** Abre/fecha um grupo do menu; ao abrir, fecha os outros grupos (e seus submenus) para o menu caber na altura da tela. */
+export function alternarSecao(abertos: string[], id: string, menu: SecaoMenu[]): string[] {
+  if (abertos.includes(id)) return abertos.filter(x => x !== id)
+  const doutras = new Set(menu.filter(m => m.id !== id).flatMap(m => [m.id, ...m.entradas.filter(e => e.tipo !== 'item').map(e => e.id)]))
+  return [...abertos.filter(x => !doutras.has(x)), id]
+}
 export function alternar(abertos: string[], id: string): string[] { return abertos.includes(id) ? abertos.filter(x => x !== id) : [...abertos, id] }
 
 /** Primeira tela ao abrir ou atualizar (F5): a Agenda. Exceção: link que aponta para uma tela existente (ex.: #/financeiro-dre). */

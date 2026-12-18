@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { abertosPara, alternar, itemAtivo, montarMenu, textoBolinha, type OpcoesMenu } from './menuModelo.ts'
+import { abertosPara, alternar, alternarSecao, itemAtivo, montarMenu, textoBolinha, type OpcoesMenu } from './menuModelo.ts'
 
 type Props = OpcoesMenu & { pagina: string; devendo: number | null; onIr: (pagina: string) => void; aberto: boolean }
 
@@ -19,7 +19,7 @@ export default function Menu({ pagina, devendo, onIr, aberto, ...opcoes }: Props
     {menu.map(secao => {
       const secaoAberta = abertos.includes(secao.id)
       return <div key={secao.id} className="menu-secao">
-        <button type="button" className="menu-secao-titulo" aria-expanded={secaoAberta} onClick={() => setAbertos(a => alternar(a, secao.id))}>
+        <button type="button" className="menu-secao-titulo" aria-expanded={secaoAberta} onClick={() => setAbertos(a => alternarSecao(a, secao.id, menu))}>
           <span>{secao.titulo}</span><span className="menu-seta" aria-hidden="true">{secaoAberta ? '▾' : '▸'}</span></button>
         {secaoAberta && secao.entradas.map(e => {
           if (e.tipo === 'item') return botaoItem(e.id, e.rotulo, e.icone)
