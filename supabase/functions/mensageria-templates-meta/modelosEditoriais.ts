@@ -11,11 +11,17 @@ const metaId = /^[0-9]{5,32}$/
 const campos = 'id,name,language,status,category,parameter_format,components'
 // Eventos de cobrança que podem ter botões de resposta rápida (a resposta automática nunca tem).
 const eventosComBotoes = new Set(['COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO', 'COBRANCA_DIVIDA_DIARIA'])
+const quantidadeBotoesPorEvento: Record<string, number> = {
+  COBRANCA_DIVIDA_DIARIA: 2,
+  COBRANCA_PACOTE_LEMBRETE: 1,
+  COBRANCA_PACOTE_VENCIMENTO: 1,
+}
 /** Rótulos válidos (0 a 3, 1 a 25 letras) só para eventos de cobrança; qualquer outra coisa é recusada. */
 export function rotulosDeBotoes(evento: string | undefined, entrada: unknown): string[] | null {
-  if (entrada === undefined || entrada === null) return []
+  const esperados = quantidadeBotoesPorEvento[evento ?? ''] ?? 0
+  if (entrada === undefined || entrada === null) return esperados === 0 ? [] : null
   if (!Array.isArray(entrada) || entrada.length > 3) return null
-  if (!entrada.every(b => typeof b === 'string' && b.trim().length >= 1 && b.trim().length <= 25)) return null
+  if (entrada.length !== esperados || !entrada.every(b => typeof b === 'string' && b.trim().length >= 1 && b.trim().length <= 25)) return null
   if (entrada.length && !eventosComBotoes.has(evento ?? '')) return null
   return entrada.map(b => (b as string).trim())
 }

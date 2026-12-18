@@ -1,3 +1,5 @@
+import { botoesDoModelo } from '../../../supabase/functions/_shared/whatsapp-eventos/modelosParaRevisao.ts'
+
 // A ordem dos parâmetros deve corresponder a prepararCorpoMeta da Edge.
 export const EVENTOS_META_EDITORIAIS = [
   { codigo: 'COMPROVANTE_AGENDAMENTO', nome: 'Comprovante de agendamento' },
@@ -16,10 +18,18 @@ export const EVENTOS_META_EDITORIAIS = [
 
 /** Eventos de cobrança que aceitam botões de resposta rápida (a resposta automática não tem botões). */
 export const EVENTOS_COM_BOTOES = ['COBRANCA_DIVIDA_DIARIA', 'COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO'] as const
+const modeloCobrancaPorEvento: Record<string, string> = {
+  COBRANCA_DIVIDA_DIARIA: 'cobranca_divida_diaria',
+  COBRANCA_PACOTE_LEMBRETE: 'cobranca_pacote_lembrete',
+  COBRANCA_PACOTE_VENCIMENTO: 'cobranca_pacote_vencimento',
+}
+export const BOTOES_RAPIDOS_COBRANCA: Record<string, readonly string[]> = Object.fromEntries(
+  Object.entries(modeloCobrancaPorEvento).map(([evento, nome]) => [evento, botoesDoModelo(nome)]),
+)
 /** Limpa os campos de rótulo: tira vazios, corta espaços e limita a 3 botões de até 25 letras. Inválido → null. */
-export function rotulosDosBotoes(campos: string[]): string[] | null {
+export function rotulosDosBotoes(campos: string[], quantidadeEsperada = campos.length): string[] | null {
   const r = campos.map(c => c.trim()).filter(Boolean)
-  return r.length <= 3 && r.every(x => x.length <= 25) ? r : null
+  return r.length === quantidadeEsperada && r.length <= 3 && r.every(x => x.length <= 25) ? r : null
 }
 
 export type ModeloMetaEditorial = {
@@ -56,3 +66,4 @@ export function prepararRevisaoMeta(dados: unknown, evento: string, versao: numb
   }
   return { modelo: m, corpo, parametros, nomeMeta: 'kaza_editor_' + m.id.replaceAll('-', '') }
 }
+

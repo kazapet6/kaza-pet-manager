@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict'
-import { EVENTOS_META_EDITORIAIS, versaoPublicada, prepararRevisaoMeta } from './modelosMetaEditorial.ts'
+import { BOTOES_RAPIDOS_COBRANCA, EVENTOS_META_EDITORIAIS, EVENTOS_COM_BOTOES, rotulosDosBotoes, versaoPublicada, prepararRevisaoMeta } from './modelosMetaEditorial.ts'
+import { rotulosDeBotoes } from '../../../supabase/functions/mensageria-templates-meta/modelosEditoriais.ts'
 const evento = 'COMPROVANTE_AGENDAMENTO'
 const exemplo = { id:'00000000-0000-0000-0000-000000000001', evento, versao:2,
   texto:'Olá, {{NOME_TUTOR}}! 💚\n\nO horário de {{NOME_PET}} foi agendado com sucesso! 🐾\n\n📅 Data: {{DATA_AGENDAMENTO}}\n⏰ Horário: {{HORARIO_AGENDAMENTO}}\n🛁 Serviços: {{SERVICOS}}\n\nEstamos ansiosos esperando por vocês! 🧡',
   exemplos:{ NOME_TUTOR:'Mariana', NOME_PET:'Luna', DATA_AGENDAMENTO:'03/12/2026', HORARIO_AGENDAMENTO:'09:00', SERVICOS:'Banho e tosa' } }
-assert.equal(EVENTOS_META_EDITORIAIS.length,8)
+assert.equal(EVENTOS_META_EDITORIAIS.length,12)
+assert.deepEqual(EVENTOS_COM_BOTOES, ['COBRANCA_DIVIDA_DIARIA', 'COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO'])
+assert.equal(BOTOES_RAPIDOS_COBRANCA.COBRANCA_DIVIDA_DIARIA.length, 2)
+assert.equal(BOTOES_RAPIDOS_COBRANCA.COBRANCA_PACOTE_LEMBRETE.length, 1)
+assert.equal(BOTOES_RAPIDOS_COBRANCA.COBRANCA_PACOTE_VENCIMENTO.length, 1)
+assert.deepEqual(rotulosDosBotoes(['Desconheço esta cobrança', 'Falar com a equipe'], 2), ['Desconheço esta cobrança', 'Falar com a equipe'])
+assert.deepEqual(rotulosDosBotoes(['Falar com a equipe'], 1), ['Falar com a equipe'])
+assert.equal(rotulosDosBotoes(['', 'Falar com a equipe'], 2), null)
+assert.equal(rotulosDosBotoes(['Falar com a equipe'], 2), null)
+assert.deepEqual(rotulosDeBotoes('COBRANCA_DIVIDA_DIARIA', BOTOES_RAPIDOS_COBRANCA.COBRANCA_DIVIDA_DIARIA), ['Desconheço esta cobrança', 'Falar com a equipe'])
+assert.deepEqual(rotulosDeBotoes('COBRANCA_PACOTE_LEMBRETE', BOTOES_RAPIDOS_COBRANCA.COBRANCA_PACOTE_LEMBRETE), ['Falar com a equipe'])
+assert.equal(rotulosDeBotoes('COBRANCA_DIVIDA_DIARIA', []), null)
+assert.equal(rotulosDeBotoes('COBRANCA_RESPOSTA_RECEBIDA', ['Falar com a equipe']), null)
 const eventoTaxi = 'COMPROVANTE_AGENDAMENTO_TAXIDOG'
 assert.ok(EVENTOS_META_EDITORIAIS.some(e=>e.codigo===eventoTaxi))
 const taxi = {...exemplo, id:'00000000-0000-0000-0000-000000000002', evento:eventoTaxi, versao:1,

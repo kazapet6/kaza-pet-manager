@@ -7,6 +7,7 @@ import { MENSAGENS_COM_CHAVE, pedidoDeConfirmacao, situacaoDaChave, type RegraCh
 import { avisoDoCartao, estadoDoTexto, type SubmissaoMeta } from './estadoDoTexto'
 import { previaComExemplos } from './previaTexto'
 import { CONFIRMACAO_FIXA, previaConfirmacaoFixa } from './confirmacaoFixa'
+import { BOTOES_RAPIDOS_COBRANCA } from './modelosMetaEditorial'
 import './MensagensGrade.css'
 
 // Etapa 1 (padrão): somente leitura. A Etapa 2 libera chaves e Salvar texto ao construir com VITE_MENSAGERIA_ETAPA2=true.
@@ -22,6 +23,7 @@ type Config = { regras: Regra[]; modelos_publicados: { evento_codigo: string; te
 
 export type Cartao = {
   codigo: string; nome: string; situacao: SituacaoChave; previa: string; aviso: string | null
+  botoes?: readonly string[]; controle?: string
   // Texto fixo (só leitura, sem Editar): etiqueta e botões do modelo aprovado na Meta.
   fixo?: { etiqueta: string; botoes: readonly string[] }
 }
@@ -36,7 +38,7 @@ export function CartaoMensagem({ cartao, ocupado, somenteLeitura, onAlternar, on
     <header className="msg-cartao-topo">
       <strong>{cartao.nome}</strong>
       {semChave
-        ? <span className="msg-selo">Administrador</span>
+        ? <span className="msg-selo">{cartao.controle ?? 'Administrador'}</span>
         : <button type="button" role="switch" aria-checked={ligada} aria-label={'Chave: ' + cartao.nome}
           title={somenteLeitura ? 'Somente leitura nesta etapa' : undefined}
           className={'msg-chave' + (ligada ? ' ligada' : '')} disabled={ocupado || bloqueada || somenteLeitura} onClick={onAlternar}>
@@ -48,8 +50,8 @@ export function CartaoMensagem({ cartao, ocupado, somenteLeitura, onAlternar, on
       : <p className="msg-cartao-estado">{cartao.situacao.texto}</p>}
     <div className="msg-cartao-previa" aria-label="Prévia no WhatsApp">
       <p className="msg-bubble">{cartao.previa || 'Sem texto cadastrado ainda.'}</p>
-      {cartao.fixo && <div className="msg-botoes-modelo" aria-label="Botões da mensagem">
-        {cartao.fixo.botoes.map(b => <span key={b} className="msg-botao-modelo">{b}</span>)}
+      {(cartao.fixo || cartao.botoes?.length) && <div className="msg-botoes-modelo" aria-label="Botões da mensagem">
+        {(cartao.fixo?.botoes ?? cartao.botoes ?? []).map(b => <span key={b} className="msg-botao-modelo">{b}</span>)}
       </div>}
     </div>
     {cartao.fixo && <p className="msg-cartao-fixo">🔒 {cartao.fixo.etiqueta}</p>}
@@ -273,6 +275,29 @@ export function MensagensLigaDesliga({ escopo, eventos, tags, rascunhos, modelos
       previa: previaComExemplos(textoAtual(codigo), tagsDoEvento), aviso: avisoPendente(codigo),
     }]
   })
+
+  const cobrancas: Cartao[] = [
+    'COBRANCA_PACOTE_LEMBRETE', 'COBRANCA_PACOTE_VENCIMENTO',
+    'COBRANCA_DIVIDA_DIARIA', 'COBRANCA_RESPOSTA_RECEBIDA',
+  ].flatMap((codigo): Cartao[] => {
+    const evento = eventos.find(e => e.codigo === codigo)
+    if (!evento || !config) return []
+    const regra = config.regras.find(r => r.evento_codigo === codigo)
+    const ativo = regra?.ativo === true
+    const situacao: SituacaoChave = {
+      estado: 'administrador', podeLigar: false, podeDesligar: false, semChave: true,
+      texto: ativo
+        ? 'Ativada. O controle fica em Financeiro > Cobrança automática.'
+        : 'Desativada. O controle fica em Financeiro > Cobrança automática.',
+    }
+    const tagsDoEvento = tags.filter(t => t.contextos.includes(evento.contexto))
+    return [{
+      codigo, nome: evento.label, situacao, controle: 'Financeiro',
+      previa: previaComExemplos(textoAtual(codigo), tagsDoEvento), aviso: avisoPendente(codigo),
+      botoes: BOTOES_RAPIDOS_COBRANCA[codigo] ?? [],
+    }]
+  })
+  cartoes.push(...cobrancas)
 
   async function alternar(cartao: Cartao) {
     const ligar = cartao.situacao.podeLigar

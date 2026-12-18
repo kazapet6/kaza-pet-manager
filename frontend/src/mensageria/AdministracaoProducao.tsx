@@ -1,7 +1,7 @@
 import { ModelosMetaPublicados } from './ModelosMetaPublicados'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { EVENTOS_COM_BOTOES, rotulosDosBotoes } from './modelosMetaEditorial'
+import { BOTOES_RAPIDOS_COBRANCA, EVENTOS_COM_BOTOES, rotulosDosBotoes } from './modelosMetaEditorial'
 import { prepararCorpoMeta } from '../../../supabase/functions/_shared/whatsapp-eventos/templates'
 
 
@@ -60,10 +60,15 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
     rascunhos.find(r => r.evento_codigo === selecionado && r.versao === publicacoes[selecionado])
   const versao = rascunho?.versao
   const comBotoes = (EVENTOS_COM_BOTOES as readonly string[]).includes(selecionado)
-  const [botoesTxt, setBotoesTxt] = useState<string[]>(['', '', ''])
-  const salvos = (regra?.meta_botoes ?? []).join('|')
-  useEffect(() => { const b = salvos ? salvos.split('|') : []; setBotoesTxt([b[0] ?? '', b[1] ?? '', b[2] ?? '']) }, [selecionado, salvos])
-  const rotulos = comBotoes ? rotulosDosBotoes(botoesTxt) : []
+  const quantidadeBotoes = selecionado === 'COBRANCA_DIVIDA_DIARIA' ? 2 : comBotoes ? 1 : 0
+  const padraoBotoes = [...(BOTOES_RAPIDOS_COBRANCA[selecionado] ?? [])]
+  const [botoesTxt, setBotoesTxt] = useState<string[]>([])
+  const salvos = (regra?.meta_botoes?.length ? regra.meta_botoes : padraoBotoes).join('|')
+  useEffect(() => {
+    const b = salvos ? salvos.split('|') : padraoBotoes
+    setBotoesTxt(Array.from({ length: quantidadeBotoes }, (_, i) => b[i] ?? padraoBotoes[i] ?? ''))
+  }, [selecionado, salvos])
+  const rotulos = comBotoes ? rotulosDosBotoes(botoesTxt, quantidadeBotoes) : []
   let modelo: { corpo: string; tags: string[] } | undefined
   if (evento && rascunho) {
     try {
@@ -133,8 +138,9 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             <label>Horário em dias definidos <input className="msg-input" type="time" name="hora_local" defaultValue={regra?.hora_local?.slice(0, 5) ?? '09:00'} /></label>
             <label>Antecedência em minutos <input className="msg-input" name="antecedencia_minutos" type="number" min={1} max={10080} defaultValue={regra?.antecedencia_minutos ?? 120} /></label>
           </>}
-          {comBotoes && [0, 1, 2].map(i => <label key={i}>Botão de resposta rápida {i + 1}{i === 0 ? '' : ' (opcional)'}
-            <input className="msg-input" maxLength={25} value={botoesTxt[i]} onChange={e => setBotoesTxt(b => b.map((x, j) => j === i ? e.target.value : x))} /></label>)}
+          {comBotoes && Array.from({ length: quantidadeBotoes }, (_, i) => i).map(i => <label key={i}>Botão de resposta rápida {i + 1}
+            <input className="msg-input" maxLength={25} required value={botoesTxt[i] ?? ''}
+              onChange={e => setBotoesTxt(b => b.map((x, j) => j === i ? e.target.value : x))} /></label>)}
           {selecionado === 'COBRANCA_RESPOSTA_RECEBIDA' && <p>Esta mensagem não tem botões.</p>}
           {selecionado === 'ULTIMO_BANHO_PACOTE' && <p>Vale para o último atendimento contratado dentro do pacote.</p>}
           {selecionado === 'RESUMO_USO_PACOTE' && <label>Serviço de banho
