@@ -16,7 +16,7 @@ const quantidadeBotoesPorEvento: Record<string, number> = {
   COBRANCA_PACOTE_LEMBRETE: 1,
   COBRANCA_PACOTE_VENCIMENTO: 1,
 }
-/** Rótulos válidos (0 a 3, 1 a 25 letras) só para eventos de cobrança; qualquer outra coisa é recusada. */
+/** Cada evento aceita sua quantidade definida de rótulos (1 a 25 letras); valores divergentes são recusados. */
 export function rotulosDeBotoes(evento: string | undefined, entrada: unknown): string[] | null {
   const esperados = quantidadeBotoesPorEvento[evento ?? ''] ?? 0
   if (entrada === undefined || entrada === null) return esperados === 0 ? [] : null

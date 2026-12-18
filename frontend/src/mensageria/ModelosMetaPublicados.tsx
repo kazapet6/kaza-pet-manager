@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { EVENTOS_META_EDITORIAIS, prepararRevisaoMeta, versaoPublicada } from './modelosMetaEditorial'
+import { BOTOES_RAPIDOS_COBRANCA, EVENTOS_META_EDITORIAIS, prepararRevisaoMeta, versaoPublicada } from './modelosMetaEditorial'
 
 type Escopo = { p_empresa: string; p_unidade: string }
 type Registro = {
@@ -8,7 +8,7 @@ type Registro = {
   estados: { id: number; estado: string; observado_em: string }[]
 }
 type Revisao = ReturnType<typeof prepararRevisaoMeta>
-type Props = { escopo: Escopo; evento?: string; versao?: number; editarModelo?: (evento: string) => void; botoes?: string[] }
+type Props = { escopo: Escopo; evento?: string; versao?: number; editarModelo?: (evento: string) => void; botoes?: readonly string[] | null }
 
 // Compatível com a chamada existente em Automações e com a aba Integrações.
 // Integrações: <ModelosMetaPublicados escopo={escopo} />
@@ -64,6 +64,7 @@ function ListaEditorial({ escopo, evento, versao, editarModelo, botoes }: Props)
 
   if (!permitido) return null
   const atual = consulta?.chave === chave ? consulta : null
+  const botoesDoEvento = botoes === undefined ? BOTOES_RAPIDOS_COBRANCA[selecionado] ?? [] : botoes
   return <section>
     <h3>Modelos para revisão</h3>
     {!evento && <label className="msg-label">Modelo publicado
@@ -77,13 +78,13 @@ function ListaEditorial({ escopo, evento, versao, editarModelo, botoes }: Props)
     {atual?.erro && <p role="alert">{atual.erro}</p>}
     {atual?.revisao && historico && <RevisarVersao key={`${chave}:${atual.revisao.modelo.id}`} escopo={escopo}
       revisao={atual.revisao} historico={historico} setHistorico={setHistorico} setOcupadoPai={setOcupado}
-      recarregar={() => setRecarga(n => n + 1)} botoes={botoes} />}
+      recarregar={() => setRecarga(n => n + 1)} botoes={botoesDoEvento} />}
   </section>
 }
 
 function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai, recarregar, botoes }: {
   escopo: Escopo; revisao: Revisao; historico: Registro[]; setHistorico: (v: Registro[]) => void
-  setOcupadoPai: (v: boolean) => void; recarregar: () => void; botoes?: string[]
+  setOcupadoPai: (v: boolean) => void; recarregar: () => void; botoes?: readonly string[] | null
 }) {
   const { modelo, corpo, parametros, nomeMeta } = revisao
   const [revisado, setRevisado] = useState(false)
@@ -92,7 +93,7 @@ function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai
   const [bloqueado, setBloqueado] = useState(false)
   const destaVersao = historico.some(v => v.evento_codigo === modelo.evento && v.versao === modelo.versao)
   async function executar(acao: 'submeter_versao' | 'sincronizar', submissao?: string) {
-    if (ocupado || bloqueado || (acao === 'submeter_versao' && (!revisado || destaVersao))) return
+    if (ocupado || bloqueado || (acao === 'submeter_versao' && (!revisado || destaVersao || botoes === null))) return
     setOcupado(true); setOcupadoPai(true); setAviso(''); setRevisado(false)
     try {
       if (acao === 'submeter_versao') {
@@ -124,9 +125,10 @@ function RevisarVersao({ escopo, revisao, historico, setHistorico, setOcupadoPai
     </details>
     {aviso && <p role="status">{aviso}</p>}
     {!destaVersao && <>
+      {botoes === null && <p role="alert">Preencha a quantidade exigida de botões rápidos antes de submeter este modelo.</p>}
       <label className="msg-label"><span><input type="checkbox" checked={revisado} disabled={ocupado || bloqueado}
         onChange={e => setRevisado(e.target.checked)} /> Revisei o texto e autorizo a submissão da versão {modelo.versao} à Meta</span></label>
-      <button className="msg-quiet" type="button" disabled={!revisado || ocupado || bloqueado}
+      <button className="msg-quiet" type="button" disabled={!revisado || ocupado || bloqueado || botoes === null}
         onClick={() => void executar('submeter_versao')}>Submeter esta versão à Meta</button>
     </>}
     {bloqueado && <button className="msg-quiet" type="button" disabled={ocupado} onClick={recarregar}>Atualizar histórico e versão</button>}

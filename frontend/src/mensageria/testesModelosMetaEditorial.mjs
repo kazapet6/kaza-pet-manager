@@ -16,6 +16,7 @@ assert.equal(rotulosDosBotoes(['', 'Falar com a equipe'], 2), null)
 assert.equal(rotulosDosBotoes(['Falar com a equipe'], 2), null)
 assert.deepEqual(rotulosDeBotoes('COBRANCA_DIVIDA_DIARIA', BOTOES_RAPIDOS_COBRANCA.COBRANCA_DIVIDA_DIARIA), ['Desconheço esta cobrança', 'Falar com a equipe'])
 assert.deepEqual(rotulosDeBotoes('COBRANCA_PACOTE_LEMBRETE', BOTOES_RAPIDOS_COBRANCA.COBRANCA_PACOTE_LEMBRETE), ['Falar com a equipe'])
+assert.deepEqual(rotulosDeBotoes('COBRANCA_PACOTE_VENCIMENTO', BOTOES_RAPIDOS_COBRANCA.COBRANCA_PACOTE_VENCIMENTO), ['Falar com a equipe'])
 assert.equal(rotulosDeBotoes('COBRANCA_DIVIDA_DIARIA', []), null)
 assert.equal(rotulosDeBotoes('COBRANCA_RESPOSTA_RECEBIDA', ['Falar com a equipe']), null)
 const eventoTaxi = 'COMPROVANTE_AGENDAMENTO_TAXIDOG'
@@ -43,7 +44,7 @@ assert.throws(()=>prepararRevisaoMeta({...exemplo,texto:'Olá {{DESCONHECIDA}}'}
 assert.throws(()=>prepararRevisaoMeta({...exemplo,texto:'Olá {{NOME_TUTOR}'},evento,2),/CORPO_INVALIDO/)
 assert.throws(()=>prepararRevisaoMeta({...exemplo,texto:'x'.repeat(1025)},evento,2),/CORPO_INVALIDO/)
 assert.throws(()=>prepararRevisaoMeta(null,evento,2),/VERSAO_PUBLICADA_OBRIGATORIA/)
-console.log('PASS — 18 verificações de versão, texto, ordem de parâmetros e bloqueios.')
+console.log('PASS — versão, texto, botões, ordem de parâmetros e bloqueios.')
 
 const propostasPacotes = [
   {

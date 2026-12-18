@@ -27,9 +27,9 @@ export const BOTOES_RAPIDOS_COBRANCA: Record<string, readonly string[]> = Object
   Object.entries(modeloCobrancaPorEvento).map(([evento, nome]) => [evento, botoesDoModelo(nome)]),
 )
 /** Limpa os campos de rótulo: tira vazios, corta espaços e limita a 3 botões de até 25 letras. Inválido → null. */
-export function rotulosDosBotoes(campos: string[], quantidadeEsperada = campos.length): string[] | null {
+export function rotulosDosBotoes(campos: string[], quantidadeEsperada?: number): string[] | null {
   const r = campos.map(c => c.trim()).filter(Boolean)
-  return r.length === quantidadeEsperada && r.length <= 3 && r.every(x => x.length <= 25) ? r : null
+  return (quantidadeEsperada === undefined || r.length === quantidadeEsperada) && r.length <= 3 && r.every(x => x.length <= 25) ? r : null
 }
 
 export type ModeloMetaEditorial = {

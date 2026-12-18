@@ -154,7 +154,7 @@ export function AutomacoesProducao({ escopo, eventos, tags, rascunhos, publicaco
             <button type="submit" value="vincular" className="msg-quiet" formNoValidate>Verificar aprovação e vincular</button>}
         </fieldset>
         {modelo && versao && selecionado !== 'CONFIRMACAO_AGENDAMENTO' &&
-          <ModelosMetaPublicados key={selecionado + ':' + versao} escopo={escopo} evento={selecionado} versao={versao} botoes={rotulos ?? undefined} />}
+          <ModelosMetaPublicados key={selecionado + ':' + versao} escopo={escopo} evento={selecionado} versao={versao} botoes={rotulos} />}
         {regra?.ativo && <button type="button" className="msg-quiet" disabled={ocupado} onClick={() => void executar('desativar', {})}>Desativar</button>}
         {ativacao && regra?.meta_template_id && !regra.ativo && modelo && versao &&
           selecionado !== 'CONFIRMACAO_AGENDAMENTO' && <button type="button" className="msg-primary"
