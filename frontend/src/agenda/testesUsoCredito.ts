@@ -173,7 +173,7 @@ await t('tela: bloco de crédito, adicionais só com crédito marcado, mesmo cam
   assert.ok(!m.includes('Adicionais do pacote'), 'sem bloco separado de adicionais')
   assert.ok(m.includes('Adicional · {moeda(servico.precoBase)}') && m.includes('...props.adicionaisDePacote.map'), 'adicionais dentro da mesma lista, com etiqueta')
   assert.ok(!m.includes('Inclusos sem cobrança adicional: ' + '{'), 'texto de inclusos nao repete em cada cartao')
-  assert.ok(m.includes('const servicos = agenda.servicos.filter((item) => item.ativo && !item.exigeCreditoDeServicoId)'), 'lista avulsa continua escondendo adicionais')
+  assert.ok(m.includes('agenda.servicos.filter((item) => item.ativo && !item.exigeCreditoDeServicoId)'), 'lista avulsa continua escondendo adicionais')
   assert.ok(m.includes('await confirmacaoAgendamentoClient.confirmar(montada.intencao)'), 'caminho avulso continua')
 })
 await t('regressão do cartão de crédito: disponível volta a oferecer Reaproveitar; cancelado oferece as duas ações', () => {

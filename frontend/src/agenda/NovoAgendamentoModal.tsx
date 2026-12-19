@@ -22,6 +22,7 @@ import { irmaosDoCredito, adicionaisDePacoteVisiveis, confirmarComCredito, credi
 import { camposNecessariosDisponibilidade, camposNecessariosPrecificacao } from '../../../supabase/functions/_shared/motor/cadastroPet.ts'
 import { ErroProcedimentoIncluso, ROTULOS_PROCEDIMENTOS } from '../../../supabase/functions/_shared/motor/procedimentos.ts'
 import { resolverServicos } from '../../../supabase/functions/_shared/motor/regras.ts'
+import { servicosDaEspecie } from './servicoEspecie.ts'
 
 const VendaAgenda = lazy(() => import('../contratos/Contratos').then(m => ({ default: m.VendaAgenda })))
 type Props = { aberto: boolean; dataInicial: string; contextoInicial?: ContextoGrade; onClose: () => void; onConfirmado: (data: string, origem?: 'contrato' | 'contrato_pendente') => Promise<void> }
@@ -79,7 +80,7 @@ export default function NovoAgendamentoModal({ aberto, dataInicial, contextoInic
   const camposPet = pet ? pendenciasPet(pet) : []
   const clientesEncontrados = useMemo(() => buscarClientes(sistema.clientes, buscaCliente), [sistema.clientes, buscaCliente])
   const pets = useMemo(() => petsDoCliente(sistema.pets, clienteId), [sistema.pets, clienteId])
-  const servicos = agenda.servicos.filter((item) => item.ativo && !item.exigeCreditoDeServicoId)
+  const servicos = servicosDaEspecie(agenda.servicos.filter((item) => item.ativo && !item.exigeCreditoDeServicoId), pet?.especie, agenda.servicoEspecies)
   const prevalidacao = useMemo(() => {
     if (!pet || !servicoIds.length || agenda.carregandoAgenda) return { campos: [], erro: null }
     try {

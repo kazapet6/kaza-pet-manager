@@ -206,7 +206,7 @@ await teste('item 2: Agenda tem botão Adicionais (só agendado/confirmado) que 
 })
 await teste('item 2: pacote só aceita adicional do pacote, um por vez; avulso segue o cálculo do servidor; desconto/valor negociado recusado', () => {
   const sql = readFileSync(new URL('../../../supabase/candidatas/remarcar_com_mudancas_20261218.sql', import.meta.url), 'utf8')
-  assert.match(modal, /listaAdicionais = ehPacote \? agenda\.servicos\.filter\(item => item\.ativo && item\.exigeCreditoDeServicoId/)
+  assert.match(modal, /listaAdicionais = ehPacote \? servicosDaEspecie\(agenda\.servicos\.filter\(item => item\.ativo && item\.exigeCreditoDeServicoId/)
   assert.match(sql, /so e possivel mudar adicionais, um por vez/)
   assert.match(sql, /tem valor negociado ou desconto/)
   assert.match(sql, /pagamentos ja recebidos NUNCA sao apagados/i)

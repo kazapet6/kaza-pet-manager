@@ -9,6 +9,7 @@ import Modal from "../components/ui/Modal";
 import { AgendaContext } from "../context/AgendaContext";
 import { SistemaContext } from "../context/SistemaContext";
 import { Horarios, PainelHorariosTaxidog } from "../agenda/NovoAgendamentoModal";
+import { pacoteAtendeEspecie } from "../agenda/servicoEspecie";
 import { consultarDisponibilidade, consultarDisponibilidadeDoCiclo } from "../motorDisponibilidade";
 import type { OpcaoDisponibilidade, ResultadoDisponibilidade, ResultadoDisponibilidadeCiclo } from "../motorDisponibilidade";
 import { ciclosAtivosNaData } from "../lib/ciclosTaxidog";
@@ -407,7 +408,7 @@ function Venda({
   const cliente = clientes.find((c) => c.id === clienteId),
     pet = pets.find((p) => p.id === petId),
     petsCliente = pets.filter((p) => p.clienteId === clienteId),
-    ativos = pacotes.filter((p) => p.ativo && p.configuracaoCompleta),
+    ativos = pacotes.filter((p) => p.ativo && p.configuracaoCompleta && pacoteAtendeEspecie(p.especieElegivel, pet?.especie)),
     ajuste = sim ? resumoAjuste(sim, valor) : null,
     dia = diaDaData(ancora),
     ciclos=useMemo(()=>ciclosAtivosNaData(agenda.taxidogCiclos.map(c=>({...c,diasSemana:agenda.taxidogCicloDias.filter(d=>d.cicloId===c.id&&d.ativo).map(d=>d.diaSemana)})),ancora),[agenda.taxidogCiclos,agenda.taxidogCicloDias,ancora]);

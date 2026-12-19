@@ -9,12 +9,14 @@ export type PacoteServico = {
 export type Pacote = {
   readonly id: string; readonly nome: string; readonly ativo: boolean; readonly versao: number
   readonly configuracaoCompleta: boolean; readonly servicos: PacoteServico[]
+  readonly especieElegivel?: 'cao' | 'gato' | null
   readonly criadoEm: string; readonly atualizadoEm: string
 }
 export type IntencaoGerenciarPacote = {
   readonly operacao: 'criar' | 'editar'; readonly chaveIdempotencia: string
   readonly pacoteId?: string; readonly versaoEsperada?: number; readonly nome: string
   readonly ativo: boolean; readonly servicos: PacoteServico[]
+  readonly especieElegivel?: 'cao' | 'gato'
 }
 export type RespostaGerenciarPacote =
   | { readonly status: 'salvo'; readonly pacote: Pacote }
@@ -37,7 +39,9 @@ export function lerIntencaoGerenciarPacote(valor: unknown): IntencaoGerenciarPac
   const servicos = origem?.map(lerServico).filter((item): item is PacoteServico => item !== null) ?? []
   if ((valor.operacao !== 'criar' && valor.operacao !== 'editar') || !nome || nome.length > 120 || typeof valor.ativo !== 'boolean' || !uuid(valor.chaveIdempotencia) || !origem || servicos.length !== origem.length || (valor.ativo && !servicos.length)) return null
   if (valor.operacao === 'editar' && (!uuid(valor.pacoteId) || !inteiro(valor.versaoEsperada,0))) return null
-  return { operacao:valor.operacao,chaveIdempotencia:valor.chaveIdempotencia,pacoteId:valor.operacao==='editar'?valor.pacoteId as string:undefined,versaoEsperada:valor.operacao==='editar'?valor.versaoEsperada as number:undefined,nome,ativo:valor.ativo,servicos }
+  if (valor.especieElegivel !== undefined && valor.especieElegivel !== null && valor.especieElegivel !== 'cao' && valor.especieElegivel !== 'gato') return null
+  const especieElegivel = valor.especieElegivel === 'cao' || valor.especieElegivel === 'gato' ? valor.especieElegivel : undefined
+  return { operacao:valor.operacao,chaveIdempotencia:valor.chaveIdempotencia,pacoteId:valor.operacao==='editar'?valor.pacoteId as string:undefined,versaoEsperada:valor.operacao==='editar'?valor.versaoEsperada as number:undefined,nome,ativo:valor.ativo,servicos,...(especieElegivel?{especieElegivel}:{}) }
 }
 function lerServico(valor: unknown): PacoteServico | null {
   if (!objeto(valor) || !uuid(valor.servicoId) || !inteiro(valor.ordem,1) || !inteiro(valor.quantidadePorCiclo,1) || !inteiro(valor.intervaloQuantidade,1) || !unidade(valor.intervaloUnidade) || !inteiro(valor.offsetInicialQuantidade,0) || !unidade(valor.offsetInicialUnidade) || !percentual(valor.descontoPercentual)) return null

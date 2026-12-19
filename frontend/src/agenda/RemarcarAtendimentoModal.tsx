@@ -3,6 +3,8 @@ import Button from '../components/ui/Button.tsx'
 import Modal from '../components/ui/Modal.tsx'
 import { carregarVersoesConfirmacao } from '../confirmacao/clienteSupabase.ts'
 import { AgendaContext } from '../context/AgendaContext.tsx'
+import { SistemaContext } from '../context/SistemaContext.tsx'
+import { servicosDaEspecie } from './servicoEspecie.ts'
 import { ciclosAtivosNaData } from '../lib/ciclosTaxidog.ts'
 import { supabase } from '../lib/supabase.ts'
 import { calcularPrecificacao, carregarDadosPrecificacaoComCliente } from '../motorDisponibilidade/index.ts'
@@ -23,6 +25,7 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   // modo 'adicionais': mesma janela, mas SEM mudar dia, horário nem funcionário; só inclui, troca ou retira serviços adicionais.
   const modoAd = modo === 'adicionais'
   const agenda = useContext(AgendaContext)
+  const especiePet = useContext(SistemaContext).pets?.find(item => item.id === atendimento.petId)?.especie ?? null
   const [originalAdicional, setOriginalAdicional] = useState<number | null>(null)
   const [valorAdicional, setValorAdicional] = useState('')
   const [data, setData] = useState(atendimento.dataOperacional)
@@ -78,8 +81,8 @@ export default function RemarcarAtendimentoModal({ atendimento, onClose, onRemar
   const adicionalComPrecoFixo = agenda.servicos.some(item => item.id === adicionalId && item.exigeCreditoDeServicoId)
   const listaServicos = ehPacote
     ? agenda.servicos.filter(item => contratadosIds.includes(item.id))
-    : agenda.servicos.filter(item => (item.ativo && !item.exigeCreditoDeServicoId) || idsOriginais.includes(item.id))
-  const listaAdicionais = ehPacote ? agenda.servicos.filter(item => item.ativo && item.exigeCreditoDeServicoId && contratadosIds.includes(item.exigeCreditoDeServicoId)) : []
+    : servicosDaEspecie(agenda.servicos.filter(item => (item.ativo && !item.exigeCreditoDeServicoId) || idsOriginais.includes(item.id)), especiePet, agenda.servicoEspecies, idsOriginais)
+  const listaAdicionais = ehPacote ? servicosDaEspecie(agenda.servicos.filter(item => item.ativo && item.exigeCreditoDeServicoId && contratadosIds.includes(item.exigeCreditoDeServicoId)), especiePet, agenda.servicoEspecies, idsOriginais) : []
   const nomeServico = (id: string) => agenda.servicos.find(item => item.id === id)?.nome ?? ''
   const servicosDepois = (trocaServicos ? servicoIdsSel.map(nomeServico) : atendimento.servicos.map(item => item.nome)).filter(Boolean)
 
